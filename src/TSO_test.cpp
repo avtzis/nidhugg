@@ -89,7 +89,6 @@ declare i32 @pthread_create(i64*,%union.pthread_attr_t*,i8*(i8*)*,i8*) nounwind
   DPORDriver *driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result res = driver->run();
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   std::unique_ptr<DPORDriver> opt_driver(DPORDriver::parseIR(module,conf));
   DPORDriver::Result opt_res = opt_driver->run();
@@ -152,7 +151,6 @@ declare i32 @pthread_create(i64*, %union.pthread_attr_t*, i8*(i8*)*, i8*) nounwi
   DPORDriver *driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result res = driver->run();
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   std::unique_ptr<DPORDriver> opt_driver(DPORDriver::parseIR(module,conf));
   DPORDriver::Result opt_res = opt_driver->run();
@@ -227,7 +225,6 @@ declare i32 @pthread_create(i64*, %attr_t*, i8*(i8*)*, i8*) nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -285,7 +282,6 @@ declare i32 @pthread_create(i64*, %attr_t*, i8*(i8*)*, i8*) nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -339,7 +335,6 @@ declare i32 @pthread_create(i64*, %attr_t*, i8*(i8*)*, i8*) nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -398,7 +393,6 @@ declare i32 @pthread_create(i64*, %attr_t*, i8*(i8*)*, i8*) nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -452,7 +446,6 @@ declare i32 @pthread_create(i64*,%attr_t*,i8*(i8*)*,i8*) nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -513,7 +506,6 @@ declare i32 @pthread_create(i64*, %attr_t*, i8*(i8*)*, i8*) nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -611,7 +603,6 @@ declare void @__assert_fail() nounwind noreturn
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -678,7 +669,6 @@ declare void @__assert_fail() nounwind noreturn
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -725,7 +715,6 @@ declare i32 @pthread_create(i64*, %attr_t*, i8*(i8*)*, i8*) nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -815,7 +804,6 @@ declare i32 @pthread_create(i64*, %attr_t*, i8*(i8*)*, i8*) nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -896,7 +884,6 @@ declare i32 @pthread_create(i64*,%attr_t*,i8*(i8*)*,i8*) nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -988,7 +975,6 @@ declare i32 @pthread_create(i64*, %attr_t*, i8*(i8*)*, i8*) nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -1049,7 +1035,6 @@ declare i32 @pthread_create(i64*,%attr_t*,i8*(i8*)*,i8*) nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -1101,7 +1086,6 @@ declare i32 @pthread_create(i64*,%attr_t*,i8*(i8*)*,i8*) nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -1162,7 +1146,6 @@ declare i32 @pthread_create(i64*,%attr_t*,i8*(i8*)*,i8*) nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -1219,7 +1202,6 @@ declare i32 @pthread_create(i64*,%attr_t*,i8*(i8*)*,i8*) nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -1275,7 +1257,6 @@ declare i32 @pthread_create(i64*, %attr_t*, i8*(i8*)*, i8*) nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -1326,7 +1307,6 @@ declare void @__assert_fail() noreturn nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -1399,7 +1379,6 @@ declare void @__assert_fail() noreturn nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -1474,7 +1453,6 @@ declare void @__assert_fail() noreturn nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -1564,7 +1542,6 @@ declare void @__assert_fail() noreturn nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -1615,7 +1592,6 @@ declare i32 @pthread_create(i64*, %attr_t*, i8*(i8*)*, i8*) nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -1700,7 +1676,6 @@ declare void @__assert_fail() noreturn nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -1790,7 +1765,6 @@ declare void @__assert_fail() noreturn nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -1858,7 +1832,6 @@ declare void @__assert_fail() noreturn nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -1916,7 +1889,6 @@ declare void @__assert_fail() noreturn nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -2006,7 +1978,6 @@ declare void @__assert_fail() noreturn nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -2059,7 +2030,6 @@ declare void @__assert_fail() noreturn nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -2117,7 +2087,6 @@ declare void @__assert_fail() noreturn nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -2177,7 +2146,6 @@ declare void @__assert_fail() noreturn nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -2230,7 +2198,6 @@ declare void @__assert_fail() noreturn nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -2358,7 +2325,6 @@ declare void @__assert_fail() noreturn nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -2518,7 +2484,6 @@ declare void @__assert_fail() noreturn nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -2599,7 +2564,6 @@ declare void @__assert_fail() noreturn nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -2670,7 +2634,6 @@ declare void @__assert_fail() noreturn nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -2829,7 +2792,6 @@ declare void @__VERIFIER_assume(i32)
   delete driver;
   BOOST_CHECK(!res.has_errors());
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -2984,7 +2946,6 @@ declare void @__assert_fail()
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -3037,7 +2998,6 @@ declare i32 @pthread_create(i64*, %attr_t*, i8*(i8*)*, i8*) nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -3104,7 +3064,6 @@ declare void @__assert_fail() nounwind noreturn
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -3159,7 +3118,6 @@ declare void @__assert_fail() nounwind noreturn
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -3204,7 +3162,6 @@ declare i8* @memcpy(i8*, i8*, i32) nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -3270,7 +3227,6 @@ declare i32 @pthread_create(i64*,%attr_t*,i8*(i8*)*,i8*) nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -3332,7 +3288,6 @@ declare i32 @pthread_create(i64*,%attr_t*,i8*(i8*)*,i8*) nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -3398,7 +3353,6 @@ declare i32 @pthread_create(i64*,%attr_t*,i8*(i8*)*,i8*) nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -3469,7 +3423,6 @@ declare i32 @pthread_create(i64*,%attr_t*,i8*(i8*)*,i8*) nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();
@@ -3534,7 +3487,6 @@ declare i32 @pthread_create(i64*,%attr_t*,i8*(i8*)*,i8*) nounwind
   DPORDriver::Result res = driver->run();
   delete driver;
 
-  /* TODO: Optimal-DPOR */
   conf.dpor_algorithm = Configuration::OPTIMAL;
   driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result opt_res = driver->run();

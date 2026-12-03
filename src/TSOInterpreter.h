@@ -57,6 +57,7 @@ protected:
   virtual bool isFence(llvm::Instruction &I);
   virtual bool checkRefuse(llvm::Instruction &I);
   virtual void terminate(llvm::Type *RetTy, llvm::GenericValue Result);
+  virtual void abort();
   virtual void callLoadAwait(llvm::Function *F, const std::vector<llvm::GenericValue> &ArgVals);
   virtual void callXchgAwait(llvm::Function *F, const std::vector<llvm::GenericValue> &ArgVals);
   virtual void CheckAwaitWakeup(const llvm::GenericValue &Val, const void *ptr, const SymAddrSize &sas);

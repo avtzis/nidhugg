@@ -434,7 +434,7 @@ protected:
   public:
     Event(const IID<IPid> &iid, sym_ty sym = {})
       : iid(iid), origin_iid(iid), md(0), clock(), may_conflict(false),
-        sym(std::move(sym)), sleep_branch_trace_count(0), last_update(-1) {}
+        sym(std::move(sym)), sleep_branch_trace_count(0) {}
     /* The identifier for the first event in this event sequence. */
     IID<IPid> iid;
     /* The IID of the program instruction which is the origin of this
@@ -492,7 +492,6 @@ protected:
      * explored traces.
      */
     uint64_t sleep_branch_trace_count;
-    int last_update;
   };
 
   /* The fixed prefix of events in the current execution. This may be
@@ -639,8 +638,6 @@ protected:
                           IPid snd_pid, const sym_ty &snd, bool assertion=false) const;
   bool do_symevs_conflict(IPid fst_pid, const SymEv &fst,
                           IPid snd_pid, const SymEv &snd, bool assertion=false) const;
-  bool mutate_sleeper(IPid fst_pid, const sym_ty &fst,
-                      IPid snd_pid, sym_ty &snd) const;
   bool is_observed_conflict(int i, int j, int k) const;
   /* Check if events fst and snd are in an observed race with thd as an
    * observer.
@@ -800,6 +797,17 @@ protected:
    * the current one, up to the first idx events.
    */
   long double estimate_trace_count(int idx) const;
+  /* Mutate the kind of a symbolic event, from a ROWE type of load to
+   * a memory load. This is necessary in order to draw happens-before
+   * edges between execution prefix and a sleep set or a wakeup
+   * sequence, without keeping store buffer states.
+   */
+  bool mutate_sleeper(IPid fst_pid, const sym_ty &fst,
+                      IPid snd_pid, sym_ty &snd) const;
+  /* Find if the last update from the auxiliary thread does not
+   * completely overlap the memory location. In that case,
+   * a load always happens after, since it was blocked until
+   * the update. */
   int last_unshielded_partial_flush(IPid ipid, int before_idx,
                                     const SymAddrSize &ml) const;
 };
