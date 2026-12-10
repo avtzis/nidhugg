@@ -1479,6 +1479,8 @@ void TSOTraceBuilder::observe_memory(SymAddr ml, ByteInfo &m,
 }
 
 bool TSOTraceBuilder::fence(){
+  curev().may_conflict = true;
+  if (!sym_idx && !record_symbolic(SymEv::Fence())) return false;
   if(dryrun) return true;
   IPid ipid = curev().iid.get_pid();
   assert(ipid % 2 == 0);
