@@ -58,7 +58,7 @@ bool SymEv::is_compatible_with(SymEv other) const {
   case C_INIT: case C_SIGNAL: case C_BRDCST: case C_DELETE:
   case C_WAIT: case C_AWAKE:
   case RMW: case CMPXHG: case CMPXHGFAIL:
-  case STORE: case UNOBS_STORE:
+  case STORE: case UNOBS_STORE: case BUFFER_STORE:
     if (arg.addr != other.arg.addr) return false;
     break;
   case SPAWN: case JOIN:
@@ -99,7 +99,9 @@ std::string SymEv::to_string(std::function<std::string(int)> pid_str) const {
     case NONDET:   return "Nondet(" + std::to_string(arg.num) + ")";
 
     case LOAD:     return "Load("    + arg.addr.to_string(pid_str) + ")";
-    case ROWE_LOAD:return "RoweLoad("+ arg.addr.to_string(pid_str) + ")";
+    case ROWE_LOAD:
+      return "RoweLoad("+ arg.addr.to_string(pid_str)
+        + ",seq=" + std::to_string(seq) + ")";
     case LOAD_AWAIT:
       return "LoadAwait(" + arg.addr.to_string(pid_str) + ", "
         + AwaitCond::name(arg2.await_op) + " "
@@ -107,9 +109,15 @@ std::string SymEv::to_string(std::function<std::string(int)> pid_str) const {
     case ROWE_LOAD_AWAIT:
       return "RoweLoadAwait(" + arg.addr.to_string(pid_str) + ", "
         + AwaitCond::name(arg2.await_op) + " "
-        + block_to_string(_expected, arg.addr.size) + ")";
+        + block_to_string(_expected, arg.addr.size)
+        + ",seq=" + std::to_string(seq) + ")";
+    case BUFFER_STORE:
+      return "BufferStore("   + arg.addr.to_string(pid_str)
+        + "," + block_to_string(_written, arg.addr.size)
+        + ",seq=" + std::to_string(seq) + ")";
     case STORE:    return "Store("   + arg.addr.to_string(pid_str)
-        + "," + block_to_string(_written, arg.addr.size) + ")";
+        + "," + block_to_string(_written, arg.addr.size)
+        + ",seq=" + std::to_string(seq) + ")";
     case FULLMEM:  return "Fullmem()";
     case THREAD_EXIT:  return "ThreadExit()";
     case FENCE:    return "Fence()";
@@ -133,7 +141,8 @@ std::string SymEv::to_string(std::function<std::string(int)> pid_str) const {
     case JOIN:  return "Join("  + pid_str(arg.num) + ")";
 
     case UNOBS_STORE: return "UnobsStore(" + arg.addr.to_string(pid_str)
-        + "," + block_to_string(_written, arg.addr.size) + ")";
+        + "," + block_to_string(_written, arg.addr.size)
+        + ",seq=" + std::to_string(seq) + ")";
 
     case RMW: return "Rmw(" + arg.addr.to_string(pid_str)
         + "," + block_to_string(_written, arg.addr.size)
@@ -162,7 +171,7 @@ bool SymEv::has_addr() const {
   case M_DELETE: case M_TRYLOCK: case M_TRYLOCK_FAIL:
   case C_INIT: case C_SIGNAL: case C_BRDCST: case C_DELETE:
   case C_WAIT: case C_AWAKE:
-  case STORE: case UNOBS_STORE:
+  case STORE: case UNOBS_STORE: case BUFFER_STORE:
   case RMW: case XCHG_AWAIT: case CMPXHG: case CMPXHGFAIL:
     return true;
   case NONE: case NONDET:
@@ -185,7 +194,7 @@ bool SymEv::has_num() const {
   case M_INIT: case M_LOCK: case M_UNLOCK:
   case M_DELETE: case M_TRYLOCK: case M_TRYLOCK_FAIL:
   case C_INIT: case C_SIGNAL: case C_BRDCST: case C_DELETE:
-  case STORE: case UNOBS_STORE:
+  case STORE: case UNOBS_STORE: case BUFFER_STORE:
   case RMW: case XCHG_AWAIT: case CMPXHG: case CMPXHGFAIL:
     return false;
   }
@@ -194,7 +203,7 @@ bool SymEv::has_num() const {
 
 bool SymEv::has_data() const {
   switch(kind) {
-  case STORE: case UNOBS_STORE:
+  case STORE: case UNOBS_STORE: case BUFFER_STORE:
   case RMW: case XCHG_AWAIT: case CMPXHG: case CMPXHGFAIL:
     return (bool)_written;
   case NONE:
@@ -221,7 +230,7 @@ bool SymEv::has_expected() const {
   case C_WAIT: case C_AWAKE:
   case FULLMEM: case THREAD_EXIT: case FENCE:
   case LOAD: case ROWE_LOAD: case LOAD_AWAIT: case ROWE_LOAD_AWAIT:
-  case STORE: case UNOBS_STORE:
+  case STORE: case UNOBS_STORE: case BUFFER_STORE:
   case M_INIT: case M_LOCK: case M_UNLOCK: case M_DELETE:
   case M_TRYLOCK: case M_TRYLOCK_FAIL:
   case C_INIT: case C_SIGNAL: case C_BRDCST: case C_DELETE:
