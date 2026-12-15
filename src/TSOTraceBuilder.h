@@ -127,14 +127,20 @@ protected:
   class PendingStore{
   public:
     PendingStore(const SymAddrSize &ml, unsigned store_event,
-                 const llvm::MDNode *md)
-      : ml(ml), store_event(store_event), last_rowe(-1), md(md) {}
+                 int seq, const llvm::MDNode *md)
+      : ml(ml), store_event(store_event), seq(seq), last_rowe(-1), md(md) {}
     /* The memory location that is being written to. */
     SymAddrSize ml;
     /* The index into prefix of the store event that produced this store
      * buffer entry.
      */
     unsigned store_event;
+    /* Sequence number to assign to the next buffered submission store
+     * made by this thread.
+     *
+     * Used to pass and record it on update events of auxiliary threads.
+     */
+    int seq;
     /* An index into prefix to the event of the last load that fetched
      * its value from this store buffer entry by Read-Own-Write-Early.
      *
@@ -152,8 +158,8 @@ protected:
   class Thread{
   public:
     Thread(const CPid &cpid, int spawn_event)
-      : cpid(cpid), available(true), spawn_event(spawn_event), sleeping(false),
-        sleep_full_memory_conflict(false), sleep_sym(nullptr) {}
+      : cpid(cpid), available(true), spawn_event(spawn_event), store_seq(0),
+        sleeping(false), sleep_full_memory_conflict(false), sleep_sym(nullptr) {}
     CPid cpid;
     /* Is the thread available for scheduling? */
     bool available;
@@ -161,6 +167,13 @@ protected:
      * this is the main thread or one of its auxiliaries.
      */
     int spawn_event;
+    /* Sequence number to assign to the next buffered submission store
+     * made by this thread. We use it to match with its corresponding
+     * update and any buffer forwarded loads (ROWE).
+     *
+     * Only used on real threads (unused on auxiliary threads).
+     */
+    int store_seq;
     /* Indices in prefix of the events of this process.
      */
     std::vector<unsigned> event_indices;

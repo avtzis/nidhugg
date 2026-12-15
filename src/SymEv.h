@@ -42,6 +42,7 @@ struct SymEv {
     LOAD,
     LOAD_AWAIT,
     ROWE_LOAD,
+    BUFFER_STORE,
     STORE,
 
     FULLMEM, /* Observe & clobber everything */
@@ -91,20 +92,26 @@ struct SymEv {
   } arg2;
   bool _rmw_result_used;
   SymData::block_type _expected, _written;
-  int pending_updates;
-  int pu_counter;
+  int seq = -1;
 
   SymEv() : kind(NONE) {}
   static SymEv None() { return {NONE, {}}; }
   static SymEv Nondet(int count) { return {NONDET, count}; }
 
   static SymEv Load(SymAddrSize addr) { return {LOAD, addr}; }
-  static SymEv RoweLoad(SymAddrSize addr) { return {ROWE_LOAD, addr}; }
-  static SymEv RoweLoad(SymAddrSize addr, int pu) { return {ROWE_LOAD, addr, pu}; }
+  static SymEv RoweLoad(SymAddrSize addr, int seq) { return {ROWE_LOAD, addr, seq}; }
   static SymEv LoadAwait(SymAddrSize addr, AwaitCond cond) {
     return {LOAD_AWAIT, addr, std::move(cond)};
   }
-  static SymEv Store(SymData addr) { return {STORE, std::move(addr)}; }
+  static SymEv BufferStore(SymData addr, int seq) {
+    return {BUFFER_STORE, std::move(addr), seq};
+  }
+  static SymEv Store(SymData addr) {
+    return {STORE, std::move(addr)};
+  }
+  static SymEv Store(SymData addr, int seq) {
+    return {STORE, std::move(addr), seq};
+  }
   static SymEv Rmw(SymData addr, RmwAction action) {
     assert(addr.get_block());
     return {RMW, std::move(addr), std::move(action)};
@@ -139,8 +146,8 @@ struct SymEv {
   static SymEv Spawn(int proc) { return {SPAWN, proc}; }
   static SymEv Join(int proc) { return {JOIN, proc}; }
 
-  static SymEv UnobsStore(SymData addr) {
-    return {UNOBS_STORE, std::move(addr)};
+  static SymEv UnobsStore(SymData addr, int seq) {
+    return {UNOBS_STORE, std::move(addr), seq};
   }
 
   bool is_compatible_with(SymEv other) const;
@@ -188,13 +195,16 @@ struct SymEv {
 
 private:
   SymEv(enum kind kind, union arg arg) : kind(kind), arg(arg) {}
-  SymEv(enum kind kind, union arg arg, int pu)
-    : kind(kind), arg(arg), pending_updates(pu), pu_counter(pu) {}
+  SymEv(enum kind kind, union arg arg, int seq)
+    : kind(kind), arg(arg), seq(seq) {}
   SymEv(enum kind kind, union arg arg, AwaitCond cond)
     : kind(kind), arg(arg), arg2(cond.op),
     _expected(std::move(cond.operand)) {}
   SymEv(enum kind kind, SymData addr_written)
     : kind(kind), arg(std::move(addr_written.get_ref())),
+      _written(std::move(addr_written.get_shared_block())) {}
+  SymEv(enum kind kind, SymData addr_written, int seq)
+    : kind(kind), arg(std::move(addr_written.get_ref())), seq(seq),
       _written(std::move(addr_written.get_shared_block())) {}
   SymEv(enum kind kind, SymData addr_written, SymData::block_type expected)
     : kind(kind), arg(std::move(addr_written.get_ref())),
