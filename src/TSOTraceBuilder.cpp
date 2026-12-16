@@ -668,7 +668,7 @@ void TSOTraceBuilder::debug_print() const {
                           int(events_to_string(prefix[i].sym).size()));
     obs_sleep_add(sleep_set, prefix[i]);
     lines.push_back(" SLP:" + oslp_string(sleep_set));
-    obs_sleep_wake(sleep_set, ipid, prefix[i].sym);
+    obs_sleep_wake(sleep_set, prefix[i]);
   }
   for(const auto &ab : blocked_awaits) {
     for (const auto &pa : ab.second) {
@@ -821,9 +821,7 @@ void TSOTraceBuilder::do_atomic_store(const SymData &sd){
       if (i < 0) continue;
       const IPid last_read_pid = prefix[i].iid.get_pid();
       if(last_read_pid != tipid) seen_accesses.insert(i);
-      if (lu >= 0 && i > lu && (conf.memory_model != Configuration::TSO
-                             || conf.dpor_algorithm == Configuration::OBSERVERS
-                             || prefix[lu].iid.get_pid() != last_read_pid+1))
+      if (lu >= 0 && i > lu && prefix[lu].iid.get_pid() != last_read_pid+1)
         lu_before_read = true;
     }
 
@@ -849,12 +847,9 @@ void TSOTraceBuilder::do_atomic_store(const SymData &sd){
     if(is_update && threads[tipid].store_buffer.front().last_rowe >= 0){
       int last_rowe = threads[tipid].store_buffer.front().last_rowe;
       bi.last_read[tipid/2] = last_rowe;
-      if (conf.dpor_algorithm == Configuration::OBSERVERS &&
-          std::any_of(bi.unordered_updates.begin(), bi.unordered_updates.end(),
-                  [last_rowe](const std::pair<IPid, unsigned> &u) {
-                    return u.second < unsigned(last_rowe);
-                  })) {
+      if (conf.dpor_algorithm == Configuration::OBSERVERS) {
         observe_memory(b, bi, seen_accesses, seen_pairs, true);
+        curev().rowe_observed = true;
       }
     }
     wakeup(Access::W,b);
@@ -1500,12 +1495,17 @@ void TSOTraceBuilder::observe_memory(SymAddr ml, ByteInfo &m,
           assert(m.last_read[ipid/2] == last_rowe);
           for (const std::pair<IPid,unsigned> &u : m.unordered_updates) {
             if (u.second < unsigned(last_rowe)) {
+              /* (first < witness < second): witness observes second */
               seen_pairs.insert(std::tuple<int,int,int>(u.second, lu, last_rowe));
+            } else if (u.second != unsigned(lu)) {
+              /* (witness < first < second): witness observes second */
+              seen_accesses.insert(u.second);
             }
           }
         } else {
           for (const std::pair<IPid,unsigned> &u : m.unordered_updates) {
             if (u.second != unsigned(lu)) {
+              /* (first < second < witness): witness observes second */
               seen_pairs.insert(std::tuple<int,int,int>(u.second, lu, prefix_idx));
             }
           }
@@ -1957,7 +1957,7 @@ void unordered_vector_delete(std::vector<T> &vec, std::size_t pos) {
 void
 TSOTraceBuilder::obs_sleep_wake(struct obs_sleep &sleep, const Event &e) const{
   sym_ty sym = e.sym;
-  if (conf.dpor_algorithm == Configuration::OBSERVERS) {
+  if (conf.dpor_algorithm == Configuration::OBSERVERS && !e.rowe_observed) {
     /* A tricky part to this is that we must clear observers from the events
      * we use to wake */
     clear_observed(sym);
@@ -1965,7 +1965,7 @@ TSOTraceBuilder::obs_sleep_wake(struct obs_sleep &sleep, const Event &e) const{
 #ifndef NDEBUG
   obs_wake_res res =
 #endif
-    obs_sleep_wake(sleep, e.iid.get_pid(), sym);
+    obs_sleep_wake(sleep, e.iid.get_pid(), sym, e.rowe_observed);
   assert(res != obs_wake_res::BLOCK);
 }
 
@@ -1983,7 +1983,7 @@ static bool symev_is_rowe(const SymEv &e) {
 
 TSOTraceBuilder::obs_wake_res
 TSOTraceBuilder::obs_sleep_wake(struct obs_sleep &sleep,
-                                IPid p, const sym_ty &sym) const {
+                                IPid p, const sym_ty &sym, bool rowe_observed) const {
   if (conf.dpor_algorithm == Configuration::OBSERVERS) {
     for (const SymEv &e : sym) {
       /* Now check for readers */
@@ -2011,6 +2011,7 @@ TSOTraceBuilder::obs_sleep_wake(struct obs_sleep &sleep,
         }
         /* Now handle write-write races by moving the sleepers to sleep_if */
         for (auto it = sleep.sleep.begin(); it != sleep.sleep.end(); ++it) {
+          if (it->pid == p) continue;
           if (std::any_of(it->sym.begin(), it->sym.end(),
                           [&esas](const SymEv &f) {
                             return symev_is_store(f) && f.addr() == esas;
@@ -2027,7 +2028,9 @@ TSOTraceBuilder::obs_sleep_wake(struct obs_sleep &sleep,
     auto &s = sleep.sleep[i];
     if (s.pid == p) {
       if (s.not_if_read) {
-        sleep.must_read.push_back(*s.not_if_read);
+        if (!rowe_observed) {
+          sleep.must_read.push_back(*s.not_if_read);
+        }
         unordered_vector_delete(sleep.sleep, i);
       } else {
         return obs_wake_res::BLOCK;
@@ -2088,7 +2091,7 @@ sequence_clears_sleep(const std::vector<Branch> &seq,
   obs_wake_res state = obs_wake_res::CONTINUE;
   for (auto it = seq.cbegin(); state == obs_wake_res::CONTINUE
          && it != seq.cend(); ++it) {
-    state = obs_sleep_wake(isleep, it->pid, it->sym);
+    state = obs_sleep_wake(isleep, it->pid, it->sym, it->rowe_observed);
   }
   /* Redundant */
   return (state == obs_wake_res::CLEAR);
@@ -2260,10 +2263,6 @@ void TSOTraceBuilder::recompute_cmpxhg_success
 }
 
 void TSOTraceBuilder::recompute_observed(std::vector<Branch> &v) const {
-  for (Branch &b : v) {
-    clear_observed(b.sym);
-  }
-
   /* When !read_all, last_reads is the set of addresses that have been read
    * (or "are live", if comparing to a liveness analysis).
    * When read_all, last_reads is instead the set of addresses that have *not*
@@ -2287,7 +2286,12 @@ void TSOTraceBuilder::recompute_observed(std::vector<Branch> &v) const {
           last_reads.insert(VecSet<SymAddr>(e.addr().begin(), e.addr().end()));
         break;
       case SymEv::STORE:
-        assert(false); abort();
+        assert(conf.memory_model == Configuration::TSO);
+        if (read_all)
+          last_reads.insert(VecSet<SymAddr>(e.addr().begin(), e.addr().end()));
+        else
+          last_reads.erase(VecSet<SymAddr>(e.addr().begin(), e.addr().end()));
+        break;
       case SymEv::UNOBS_STORE:
         if (read_all ^ last_reads.intersects
             (VecSet<SymAddr>(e.addr().begin(), e.addr().end()))){
@@ -2304,6 +2308,57 @@ void TSOTraceBuilder::recompute_observed(std::vector<Branch> &v) const {
         break;
       default:
         break;
+      }
+    }
+  }
+}
+
+void TSOTraceBuilder::recompute_roweobs(std::vector<Branch> &v, int first) const {
+  struct pending_rowe {
+    IPid pid;
+    SymAddrSize addr;
+    int remaining;
+  };
+  std::vector<pending_rowe> rowes;
+
+  auto step_rowe = [&](IPid pid, const SymEv &e) -> bool {
+    if (symev_is_rowe(e)) {
+      assert(pid % 2 == 0);
+      assert(e.pending_updates > 0);
+      rowes.push_back({pid, e.addr(), e.pending_updates});
+      return false;
+    }
+    if (pid % 2 == 1 && symev_is_store(e)) {
+      bool observed = false;
+      for (int i = 0; i < rowes.size();) {
+        if (rowes[i].pid + 1 == pid && rowes[i].addr.overlaps(e.addr())) {
+          if (--rowes[i].remaining == 0) {
+            observed = true;
+            unordered_vector_delete(rowes, i);
+            continue;
+          }
+        }
+        ++i;
+      }
+      return observed;
+    }
+    return false;
+  };
+
+  for (int k = 0; k < first; ++k) {
+    IPid kpid = prefix[k].iid.get_pid();
+    for (const SymEv &e : prefix[k].sym) {
+      step_rowe(kpid, e);
+    }
+  }
+
+  for (Branch &vb : v) {
+    for (SymEv &e : vb.sym) {
+      if (step_rowe(vb.pid, e)) {
+        if (e.kind == SymEv::UNOBS_STORE) {
+          e.set_observed(true);
+        }
+        vb.rowe_observed = true;
       }
     }
   }
@@ -2731,10 +2786,12 @@ bool TSOTraceBuilder::is_observed_conflict
   assert(fst.kind == SymEv::UNOBS_STORE);
   assert(snd.kind == SymEv::STORE);
   assert(fst.addr().overlaps(snd.addr()));
+  if (rowe_obs) {
+    return symev_is_rowe(thd) && thd_pid + 1 == snd_pid
+           && thd.addr().overlaps(snd.addr());
+  }
   if (thd.kind == SymEv::FULLMEM) return true;
-  return (symev_does_load(thd)
-    || (thd.kind == SymEv::ROWE_LOAD && thd_pid + 1 == snd_pid && rowe_obs))
-    && thd.addr().overlaps(snd.addr());
+  return symev_does_load(thd) && thd.addr().overlaps(snd.addr());
 }
 
 void TSOTraceBuilder::do_race_detect() {
@@ -3155,6 +3212,13 @@ wakeup_sequence(const Race &race) const{
 
   if (conf.dpor_algorithm == Configuration::OBSERVERS) {
     /* Recompute observed states on events in v */
+    for (Branch &b : v) {
+      clear_observed(b.sym);
+      b.rowe_observed = false;
+    }
+    if (conf.memory_model == Configuration::TSO) {
+      recompute_roweobs(v, i);
+    }
     recompute_observed(v);
   }
 

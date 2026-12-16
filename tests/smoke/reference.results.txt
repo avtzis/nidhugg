@@ -140,7 +140,7 @@ bug_after_1k_rf Allow : 1716
 tso-test1-opt Forbid : 14
 tso-test1-obs Forbid : 8
 tso-test2-opt Forbid : 74
-tso-test2-obs Forbid : 70
+tso-test2-obs Forbid : 74
 tso-test3-opt Forbid : 12
 tso-test3-obs Forbid : 10
 tso-test4-opt Forbid : 432

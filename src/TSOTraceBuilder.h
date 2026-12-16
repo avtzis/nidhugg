@@ -321,9 +321,9 @@ protected:
   class Branch{
   public:
     Branch (IPid pid, int alt = 0, sym_ty sym = {})
-      : sym(std::move(sym)), pid(pid), alt(alt), size(1) {}
+      : sym(std::move(sym)), pid(pid), alt(alt), size(1), rowe_observed(false) {}
     Branch (const Branch &base, sym_ty sym)
-      : sym(std::move(sym)), pid(base.pid), alt(base.alt), size(base.size) {}
+      : sym(std::move(sym)), pid(base.pid), alt(base.alt), size(base.size), rowe_observed(false) {}
     /* Symbolic representation of the globally visible operation of this event.
      */
     sym_ty sym;
@@ -339,6 +339,7 @@ protected:
     int alt;
     /* The number of events in this sequence. */
     int size;
+    bool rowe_observed;
     bool operator<(const Branch &b) const{
       return pid < b.pid || (pid == b.pid && alt < b.alt);
     }
@@ -493,6 +494,7 @@ protected:
      * explored traces.
      */
     uint64_t sleep_branch_trace_count;
+    bool rowe_observed = false;
   };
 
   /* The fixed prefix of events in the current execution. This may be
@@ -720,6 +722,7 @@ protected:
     const;
   /* Recompute the observation states on the symbolic events in v. */
   void recompute_observed(std::vector<Branch> &v) const;
+  void recompute_roweobs(std::vector<Branch> &v, int i) const;
   /* Check whether an await would be satisfied if played at position i
    * in the current prefix.
    */
@@ -765,7 +768,7 @@ protected:
    * blocked.
    */
   obs_wake_res obs_sleep_wake(struct obs_sleep &osleep, IPid p,
-                              const sym_ty &sym) const;
+                              const sym_ty &sym, bool rowe_observed = false) const;
   /* Performs the second half of a sleep set step, removing sleepers that
    * were identified as waking after event e.
    *
