@@ -57,6 +57,7 @@ namespace DPORDriver_test {
     static Configuration conf;
     conf.memory_model = Configuration::PSO;
     conf.debug_collect_all_traces = true;
+    conf.explore_all_traces = true;
     return conf;
   }
 

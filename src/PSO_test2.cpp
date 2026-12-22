@@ -33,8 +33,7 @@ BOOST_AUTO_TEST_SUITE(PSO_test)
 
 BOOST_AUTO_TEST_CASE(Overlapping_store_1){
   Configuration conf = DPORDriver_test::get_pso_conf();
-  DPORDriver *driver =
-    DPORDriver::parseIR(StrModule::portasm(R"(
+  std::string module = StrModule::portasm(R"(
 @x = global i32 0, align 4
 
 define i8* @p0(i8* %arg){
@@ -61,9 +60,15 @@ define i32 @main(){
 
 %attr_t = type {i64, [48 x i8]}
 declare i32 @pthread_create(i64*,%attr_t*,i8*(i8*)*,i8*) nounwind
-)"),conf);
+)");
 
+  DPORDriver *driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result res = driver->run();
+  delete driver;
+
+  conf.dpor_algorithm = Configuration::OPTIMAL;
+  driver = DPORDriver::parseIR(module,conf);
+  DPORDriver::Result opt_res = driver->run();
   delete driver;
 
   CPid P, P0 = P.spawn(0), P1 = P.spawn(1),
@@ -75,13 +80,12 @@ declare i32 @pthread_create(i64*,%attr_t*,i8*(i8*)*,i8*) nounwind
      {{r10,u00},{u01,r11}},
      {{r10,u00},{r11,u01}}
     };
-  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf));
+  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf,&opt_res));
 }
 
 BOOST_AUTO_TEST_CASE(Overlapping_store_2){
   Configuration conf = DPORDriver_test::get_pso_conf();
-  DPORDriver *driver =
-    DPORDriver::parseIR(StrModule::portasm(R"(
+  std::string module = StrModule::portasm(R"(
 @x = global i32 0, align 4
 
 define i8* @p0(i8* %arg){
@@ -108,9 +112,15 @@ define i32 @main(){
 
 %attr_t = type {i64, [48 x i8]}
 declare i32 @pthread_create(i64*,%attr_t*,i8*(i8*)*,i8*) nounwind
-)"),conf);
+)");
 
+  DPORDriver *driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result res = driver->run();
+  delete driver;
+
+  conf.dpor_algorithm = Configuration::OPTIMAL;
+  driver = DPORDriver::parseIR(module,conf);
+  DPORDriver::Result opt_res = driver->run();
   delete driver;
 
   CPid P, P0 = P.spawn(0), P1 = P.spawn(1),
@@ -122,7 +132,7 @@ declare i32 @pthread_create(i64*,%attr_t*,i8*(i8*)*,i8*) nounwind
      {{u00,r10},{r11,u01},{r11,u00}},
      {{r10,u00},{r11,u01},{r11,u00}}
     };
-  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf));
+  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf,&opt_res));
 }
 
 BOOST_AUTO_TEST_CASE(Overlapping_store_3){
@@ -140,8 +150,7 @@ BOOST_AUTO_TEST_CASE(Overlapping_store_3){
    * %xw1.
    */
   Configuration conf = DPORDriver_test::get_pso_conf();
-  DPORDriver *driver =
-    DPORDriver::parseIR(StrModule::portasm(R"(
+  std::string module = StrModule::portasm(R"(
 @x = global i32 0, align 4
 
 define i8* @p0(i8* %arg){
@@ -172,9 +181,15 @@ define i32 @main(){
 
 %attr_t = type {i64, [48 x i8]}
 declare i32 @pthread_create(i64*,%attr_t*,i8*(i8*)*,i8*) nounwind
-)"),conf);
+)");
 
+  DPORDriver *driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result res = driver->run();
+  delete driver;
+
+  conf.dpor_algorithm = Configuration::OPTIMAL;
+  driver = DPORDriver::parseIR(module,conf);
+  DPORDriver::Result opt_res = driver->run();
   delete driver;
 
   CPid P, P0 = P.spawn(0), P1 = P.spawn(1),
@@ -185,13 +200,12 @@ declare i32 @pthread_create(i64*,%attr_t*,i8*(i8*)*,i8*) nounwind
      {{u00,r10},{r13,u01}},
      {{r10,u00},{r13,u01}}
     };
-  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf));
+  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf,&opt_res));
 }
 
 BOOST_AUTO_TEST_CASE(Mutex_trylock_1){
   Configuration conf = DPORDriver_test::get_pso_conf();
-  DPORDriver *driver =
-    DPORDriver::parseIR(StrModule::portasm(R"(
+  std::string module = StrModule::portasm(R"(
 @lck = global i32 0, align 4
 @x = global i32 0, align 4
 
@@ -222,9 +236,15 @@ declare i32 @pthread_create(i64*, %attr_t*, i8*(i8*)*, i8*) nounwind
 declare i32 @pthread_mutex_init(i32*,i32*) nounwind
 declare i32 @pthread_mutex_trylock(i32*) nounwind
 declare i32 @pthread_mutex_unlock(i32*) nounwind
-)"),conf);
+)");
 
+  DPORDriver *driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result res = driver->run();
+  delete driver;
+
+  conf.dpor_algorithm = Configuration::OPTIMAL;
+  driver = DPORDriver::parseIR(module,conf);
+  DPORDriver::Result opt_res = driver->run();
   delete driver;
 
   CPid P0, P1 = P0.spawn(0);
@@ -236,13 +256,12 @@ declare i32 @pthread_mutex_unlock(i32*) nounwind
      {{lck1,lck0},{lck0,ulck1}} // P1 first, P0 fails at trylock
     };
   BOOST_CHECK(!res.has_errors());
-  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf));
+  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf,&opt_res));
 }
 
 BOOST_AUTO_TEST_CASE(Mutex_trylock_2){
   Configuration conf = DPORDriver_test::get_pso_conf();
-  DPORDriver *driver =
-    DPORDriver::parseIR(StrModule::portasm(R"(
+  std::string module = StrModule::portasm(R"(
 @lck = global i32 0, align 8
 
 define i8* @l(i8*) {
@@ -279,9 +298,15 @@ declare i32 @pthread_mutex_lock(i32*)
 declare i32 @pthread_mutex_unlock(i32*)
 declare i32 @pthread_mutex_trylock(i32*)
 declare i32 @pthread_mutex_init(i32*, i32*)
-)"),conf);
+)");
 
+  DPORDriver *driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result res = driver->run();
+  delete driver;
+
+  conf.dpor_algorithm = Configuration::OPTIMAL;
+  driver = DPORDriver::parseIR(module,conf);
+  DPORDriver::Result opt_res = driver->run();
   delete driver;
 
   CPid P0, PL1 = P0.spawn(0), PTL = P0.spawn(1), PL2 = P0.spawn(2);
@@ -300,13 +325,12 @@ declare i32 @pthread_mutex_init(i32*, i32*)
      {{lck2,tlck},{tlck,ulck2},{ulck2,lck1}}, // L2, TL-fail, L1
     };
   BOOST_CHECK(!res.has_errors());
-  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf));
+  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf,&opt_res));
 }
 
 BOOST_AUTO_TEST_CASE(Condvar_1){
   Configuration conf = DPORDriver_test::get_pso_conf();
-  DPORDriver *driver =
-    DPORDriver::parseIR(StrModule::portasm(R"(
+  std::string module = StrModule::portasm(R"(
 @lck = global i32 0, align 4
 @cnd = global i32 0, align 4
 @x = global i32 0, align 4
@@ -353,9 +377,15 @@ declare i32 @pthread_cond_init(i32*,i32*) nounwind
 declare i32 @pthread_cond_broadcast(i32*) nounwind
 declare i32 @pthread_cond_wait(i32*,i32*) nounwind
 declare void @__assert_fail()
-)"),conf);
+)");
 
+  DPORDriver *driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result res = driver->run();
+  delete driver;
+
+  conf.dpor_algorithm = Configuration::OPTIMAL;
+  driver = DPORDriver::parseIR(module,conf);
+  DPORDriver::Result opt_res = driver->run();
   delete driver;
 
   BOOST_CHECK(!res.has_errors());
@@ -367,13 +397,12 @@ declare void @__assert_fail()
     {{{ulck0,lck1}}, // No cond wait
      {{cndwt,lck0},{ulck0,lck1b}} // Cond wait
     };
-  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf));
+  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf,&opt_res));
 }
 
 BOOST_AUTO_TEST_CASE(Condvar_2){
   Configuration conf = DPORDriver_test::get_pso_conf();
-  DPORDriver *driver =
-    DPORDriver::parseIR(StrModule::portasm(R"(
+  std::string module = StrModule::portasm(R"(
 @lck = global i32 0, align 4
 @cnd = global i32 0, align 4
 @x = global i32 0, align 4
@@ -400,18 +429,24 @@ declare i32 @pthread_cond_init(i32*,i32*) nounwind
 declare i32 @pthread_cond_broadcast(i32*) nounwind
 declare i32 @pthread_cond_wait(i32*,i32*) nounwind
 declare void @__assert_fail()
-)"),conf);
+)");
 
+  DPORDriver *driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result res = driver->run();
   delete driver;
 
+  conf.dpor_algorithm = Configuration::OPTIMAL;
+  driver = DPORDriver::parseIR(module,conf);
+  DPORDriver::Result opt_res = driver->run();
+  delete driver;
+
   BOOST_CHECK(res.has_errors());
+  BOOST_CHECK(DPORDriver_test::check_optimal_equiv(res, opt_res, conf));
 }
 
 BOOST_AUTO_TEST_CASE(Condvar_3){
   Configuration conf = DPORDriver_test::get_pso_conf();
-  DPORDriver *driver =
-    DPORDriver::parseIR(StrModule::portasm(R"(
+  std::string module = StrModule::portasm(R"(
 @lck = global i32 0, align 4
 @cnd = global i32 0, align 4
 @x = global i32 0, align 4
@@ -442,9 +477,15 @@ declare i32 @pthread_cond_init(i32*,i32*) nounwind
 declare i32 @pthread_cond_broadcast(i32*) nounwind
 declare i32 @pthread_cond_wait(i32*,i32*) nounwind
 declare void @__assert_fail()
-)"),conf);
+)");
 
+  DPORDriver *driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result res = driver->run();
+  delete driver;
+
+  conf.dpor_algorithm = Configuration::OPTIMAL;
+  driver = DPORDriver::parseIR(module,conf);
+  DPORDriver::Result opt_res = driver->run();
   delete driver;
 
   BOOST_CHECK(!res.has_errors());
@@ -455,13 +496,12 @@ declare void @__assert_fail()
     {{{bcast,cndwt}},
      {{cndwt,bcast},{bcast,ulck1}}
     };
-  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf));
+  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf,&opt_res));
 }
 
 BOOST_AUTO_TEST_CASE(Condvar_4){
   Configuration conf = DPORDriver_test::get_pso_conf();
-  DPORDriver *driver =
-    DPORDriver::parseIR(StrModule::portasm(R"(
+  std::string module = StrModule::portasm(R"(
 @lck = global i32 0, align 4
 @cnd = global i32 0, align 4
 @x = global i32 0, align 4
@@ -492,9 +532,15 @@ declare i32 @pthread_cond_init(i32*,i32*) nounwind
 declare i32 @pthread_cond_broadcast(i32*) nounwind
 declare i32 @pthread_cond_wait(i32*,i32*) nounwind
 declare void @__assert_fail()
-)"),conf);
+)");
 
+  DPORDriver *driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result res = driver->run();
+  delete driver;
+
+  conf.dpor_algorithm = Configuration::OPTIMAL;
+  driver = DPORDriver::parseIR(module,conf);
+  DPORDriver::Result opt_res = driver->run();
   delete driver;
 
   BOOST_CHECK(!res.has_errors());
@@ -505,13 +551,12 @@ declare void @__assert_fail()
     {{{bcast,cndwt}},
      {{cndwt,bcast},{bcast,ulck0}}
     };
-  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf));
+  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf,&opt_res));
 }
 
 BOOST_AUTO_TEST_CASE(Condvar_5){
   Configuration conf = DPORDriver_test::get_pso_conf();
-  DPORDriver *driver =
-    DPORDriver::parseIR(StrModule::portasm(R"(
+  std::string module = StrModule::portasm(R"(
 @lck = global i32 0, align 4
 @cnd = global i32 0, align 4
 @x = global i32 0, align 4
@@ -558,9 +603,15 @@ declare i32 @pthread_cond_init(i32*,i32*) nounwind
 declare i32 @pthread_cond_broadcast(i32*) nounwind
 declare i32 @pthread_cond_wait(i32*,i32*) nounwind
 declare void @__assert_fail()
-)"),conf);
+)");
 
+  DPORDriver *driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result res = driver->run();
+  delete driver;
+
+  conf.dpor_algorithm = Configuration::OPTIMAL;
+  driver = DPORDriver::parseIR(module,conf);
+  DPORDriver::Result opt_res = driver->run();
   delete driver;
 
   BOOST_CHECK(!res.has_errors());
@@ -572,13 +623,12 @@ declare void @__assert_fail()
     {{{ulck0,lck1}}, // No cond wait
      {{cndwt,lck0},{ulck0,lck1b}} // Cond wait
     };
-  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf));
+  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf,&opt_res));
 }
 
 BOOST_AUTO_TEST_CASE(Condvar_6){
   Configuration conf = DPORDriver_test::get_pso_conf();
-  DPORDriver *driver =
-    DPORDriver::parseIR(StrModule::portasm(R"(
+  std::string module = StrModule::portasm(R"(
 @lck = global i32 0, align 4
 @cnd = global i32 0, align 4
 @x = global i32 0, align 4
@@ -631,9 +681,15 @@ declare i32 @pthread_cond_init(i32*,i32*) nounwind
 declare i32 @pthread_cond_broadcast(i32*) nounwind
 declare i32 @pthread_cond_wait(i32*,i32*) nounwind
 declare void @__assert_fail()
-)"),conf);
+)");
 
+  DPORDriver *driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result res = driver->run();
+  delete driver;
+
+  conf.dpor_algorithm = Configuration::OPTIMAL;
+  driver = DPORDriver::parseIR(module,conf);
+  DPORDriver::Result opt_res = driver->run();
   delete driver;
 
   BOOST_CHECK(!res.has_errors());
@@ -654,13 +710,12 @@ declare void @__assert_fail()
      {{cndwtW1,lckW0},{cndwtW0,lckB},{ulckB,lckW0b},{ulckW0b,lckW1b}}, // Both wait, W1 before W0, W0 before W1
      {{cndwtW1,lckW0},{cndwtW0,lckB},{ulckB,lckW1b},{ulckW1b,lckW0b}}  // Both wait, W1 before W0, W1 before W0
     };
-  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf));
+  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf,&opt_res));
 }
 
 BOOST_AUTO_TEST_CASE(Condvar_7){
   Configuration conf = DPORDriver_test::get_pso_conf();
-  DPORDriver *driver =
-    DPORDriver::parseIR(StrModule::portasm(R"(
+  std::string module = StrModule::portasm(R"(
 @lck = global i32 0, align 4
 @cnd = global i32 0, align 4
 @x = global i32 0, align 4
@@ -707,9 +762,15 @@ declare i32 @pthread_cond_init(i32*,i32*) nounwind
 declare i32 @pthread_cond_signal(i32*) nounwind
 declare i32 @pthread_cond_wait(i32*,i32*) nounwind
 declare void @__assert_fail()
-)"),conf);
+)");
 
+  DPORDriver *driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result res = driver->run();
+  delete driver;
+
+  conf.dpor_algorithm = Configuration::OPTIMAL;
+  driver = DPORDriver::parseIR(module,conf);
+  DPORDriver::Result opt_res = driver->run();
   delete driver;
 
   BOOST_CHECK(!res.has_errors());
@@ -721,13 +782,12 @@ declare void @__assert_fail()
     {{{ulck0,lck1}}, // No cond wait
      {{cndwt,lck0},{ulck0,lck1b}} // Cond wait
     };
-  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf));
+  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf,&opt_res));
 }
 
 BOOST_AUTO_TEST_CASE(Condvar_8){
   Configuration conf = DPORDriver_test::get_pso_conf();
-  DPORDriver *driver =
-    DPORDriver::parseIR(StrModule::portasm(R"(
+  std::string module = StrModule::portasm(R"(
 @lck = global i32 0, align 4
 @cnd = global i32 0, align 4
 @x = global i32 0, align 4
@@ -758,9 +818,15 @@ declare i32 @pthread_cond_init(i32*,i32*) nounwind
 declare i32 @pthread_cond_signal(i32*) nounwind
 declare i32 @pthread_cond_wait(i32*,i32*) nounwind
 declare void @__assert_fail()
-)"),conf);
+)");
 
+  DPORDriver *driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result res = driver->run();
+  delete driver;
+
+  conf.dpor_algorithm = Configuration::OPTIMAL;
+  driver = DPORDriver::parseIR(module,conf);
+  DPORDriver::Result opt_res = driver->run();
   delete driver;
 
   BOOST_CHECK(!res.has_errors());
@@ -771,13 +837,12 @@ declare void @__assert_fail()
     {{{bcast,cndwt}},
      {{cndwt,bcast},{bcast,ulck1}}
     };
-  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf));
+  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf,&opt_res));
 }
 
 BOOST_AUTO_TEST_CASE(Condvar_9){
   Configuration conf = DPORDriver_test::get_pso_conf();
-  DPORDriver *driver =
-    DPORDriver::parseIR(StrModule::portasm(R"(
+  std::string module = StrModule::portasm(R"(
 @lck = global i32 0, align 4
 @cnd = global i32 0, align 4
 @x = global i32 0, align 4
@@ -808,9 +873,15 @@ declare i32 @pthread_cond_init(i32*,i32*) nounwind
 declare i32 @pthread_cond_signal(i32*) nounwind
 declare i32 @pthread_cond_wait(i32*,i32*) nounwind
 declare void @__assert_fail()
-)"),conf);
+)");
 
+  DPORDriver *driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result res = driver->run();
+  delete driver;
+
+  conf.dpor_algorithm = Configuration::OPTIMAL;
+  driver = DPORDriver::parseIR(module,conf);
+  DPORDriver::Result opt_res = driver->run();
   delete driver;
 
   BOOST_CHECK(!res.has_errors());
@@ -821,13 +892,12 @@ declare void @__assert_fail()
     {{{bcast,cndwt}},
      {{cndwt,bcast},{bcast,ulck0}}
     };
-  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf));
+  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf,&opt_res));
 }
 
 BOOST_AUTO_TEST_CASE(Condvar_10){
   Configuration conf = DPORDriver_test::get_pso_conf();
-  DPORDriver *driver =
-    DPORDriver::parseIR(StrModule::portasm(R"(
+  std::string module = StrModule::portasm(R"(
 @lck = global i32 0, align 4
 @cnd = global i32 0, align 4
 @x = global i32 0, align 4
@@ -874,9 +944,15 @@ declare i32 @pthread_cond_init(i32*,i32*) nounwind
 declare i32 @pthread_cond_signal(i32*) nounwind
 declare i32 @pthread_cond_wait(i32*,i32*) nounwind
 declare void @__assert_fail()
-)"),conf);
+)");
 
+  DPORDriver *driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result res = driver->run();
+  delete driver;
+
+  conf.dpor_algorithm = Configuration::OPTIMAL;
+  driver = DPORDriver::parseIR(module,conf);
+  DPORDriver::Result opt_res = driver->run();
   delete driver;
 
   BOOST_CHECK(!res.has_errors());
@@ -888,13 +964,12 @@ declare void @__assert_fail()
     {{{ulck0,lck1}}, // No cond wait
      {{cndwt,lck0},{ulck0,lck1b}} // Cond wait
     };
-  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf));
+  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf,&opt_res));
 }
 
 BOOST_AUTO_TEST_CASE(Condvar_11){
   Configuration conf = DPORDriver_test::get_pso_conf();
-  DPORDriver *driver =
-    DPORDriver::parseIR(StrModule::portasm(R"(
+  std::string module = StrModule::portasm(R"(
 @lck = global i32 0, align 4
 @cnd = global i32 0, align 4
 @x = global i32 0, align 4
@@ -947,9 +1022,15 @@ declare i32 @pthread_cond_init(i32*,i32*) nounwind
 declare i32 @pthread_cond_signal(i32*) nounwind
 declare i32 @pthread_cond_wait(i32*,i32*) nounwind
 declare void @__assert_fail()
-)"),conf);
+)");
 
+  DPORDriver *driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result res = driver->run();
+  delete driver;
+
+  conf.dpor_algorithm = Configuration::OPTIMAL;
+  driver = DPORDriver::parseIR(module,conf);
+  DPORDriver::Result opt_res = driver->run();
   delete driver;
 
   BOOST_CHECK(!res.has_errors());
@@ -970,13 +1051,12 @@ declare void @__assert_fail()
      {{cndwtW1,lckW0},{cndwtW0,lckB},{ulckB,lckW0b}}, // Both wait, W1 before W0, W0 wakes up
      {{cndwtW1,lckW0},{cndwtW0,lckB},{ulckB,lckW1b}}  // Both wait, W1 before W0, W1 wakes up
     };
-  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf));
+  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf,&opt_res));
 }
 
 BOOST_AUTO_TEST_CASE(Condvar_12){
   Configuration conf = DPORDriver_test::get_pso_conf();
-  DPORDriver *driver =
-    DPORDriver::parseIR(StrModule::portasm(R"(
+  std::string module = StrModule::portasm(R"(
 @lck = global i32 0, align 4
 @cnd = global i32 0, align 4
 @x = global i32 0, align 4
@@ -1037,9 +1117,15 @@ declare i32 @pthread_cond_broadcast(i32*) nounwind
 declare i32 @pthread_cond_wait(i32*,i32*) nounwind
 declare i32 @pthread_cond_destroy(i32*) nounwind
 declare void @__assert_fail()
-)"),conf);
+)");
 
+  DPORDriver *driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result res = driver->run();
+  delete driver;
+
+  conf.dpor_algorithm = Configuration::OPTIMAL;
+  driver = DPORDriver::parseIR(module,conf);
+  DPORDriver::Result opt_res = driver->run();
   delete driver;
 
   BOOST_CHECK(!res.has_errors());
@@ -1051,13 +1137,12 @@ declare void @__assert_fail()
     {{{ulck0,lck1}}, // No cond wait
      {{cndwt,lck0},{ulck0,lck1b}} // Cond wait
     };
-  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf));
+  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf,&opt_res));
 }
 
 BOOST_AUTO_TEST_CASE(Condvar_13){
   Configuration conf = DPORDriver_test::get_pso_conf();
-  DPORDriver *driver =
-    DPORDriver::parseIR(StrModule::portasm(R"(
+  std::string module = StrModule::portasm(R"(
 @lck = global i32 0, align 4
 @cnd = global i32 0, align 4
 @x = global i32 0, align 4
@@ -1113,18 +1198,24 @@ declare i32 @pthread_cond_broadcast(i32*) nounwind
 declare i32 @pthread_cond_wait(i32*,i32*) nounwind
 declare i32 @pthread_cond_destroy(i32*) nounwind
 declare void @__assert_fail()
-)"),conf);
+)");
 
+  DPORDriver *driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result res = driver->run();
   delete driver;
 
+  conf.dpor_algorithm = Configuration::OPTIMAL;
+  driver = DPORDriver::parseIR(module,conf);
+  DPORDriver::Result opt_res = driver->run();
+  delete driver;
+
   BOOST_CHECK(res.has_errors());
+  BOOST_CHECK(DPORDriver_test::check_optimal_equiv(res, opt_res, conf));
 }
 
 BOOST_AUTO_TEST_CASE(Condvar_14){
   Configuration conf = DPORDriver_test::get_pso_conf();
-  DPORDriver *driver =
-    DPORDriver::parseIR(StrModule::portasm(R"(
+  std::string module = StrModule::portasm(R"(
 @lck = global i32 0, align 4
 @cnd = global i32 0, align 4
 @x = global i32 0, align 4
@@ -1177,20 +1268,25 @@ declare i32 @pthread_cond_broadcast(i32*) nounwind
 declare i32 @pthread_cond_wait(i32*,i32*) nounwind
 declare i32 @pthread_cond_destroy(i32*) nounwind
 declare void @__assert_fail()
-)"),conf);
+)");
 
+  DPORDriver *driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result res = driver->run();
   delete driver;
 
+  conf.dpor_algorithm = Configuration::OPTIMAL;
+  driver = DPORDriver::parseIR(module,conf);
+  DPORDriver::Result opt_res = driver->run();
+  delete driver;
+
   BOOST_CHECK(res.has_errors());
+  BOOST_CHECK(DPORDriver_test::check_optimal_equiv(res, opt_res, conf));
 }
 
 BOOST_AUTO_TEST_CASE(Compiler_fence_mp){
   /* MP with compiler fence */
   Configuration conf = DPORDriver_test::get_pso_conf();
-  conf.explore_all_traces = true;
-  DPORDriver *driver =
-    DPORDriver::parseIR(StrModule::portasm(R"(
+  std::string module = StrModule::portasm(R"(
 @x = global i32 0, align 4
 @y = global i32 0, align 4
 
@@ -1212,9 +1308,15 @@ define i32 @main(){
 %attr_t = type { i64, [48 x i8] }
 declare i32 @pthread_create(i64*,%attr_t*,i8*(i8*)*,i8*) nounwind
 declare void @__assert_fail() nounwind noreturn
-)"),conf);
+)");
 
+  DPORDriver *driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result res = driver->run();
+  delete driver;
+
+  conf.dpor_algorithm = Configuration::OPTIMAL;
+  driver = DPORDriver::parseIR(module,conf);
+  DPORDriver::Result opt_res = driver->run();
   delete driver;
 
   CPid P0; CPid U0x = P0.aux(0); CPid U0y = P0.aux(1);
@@ -1227,7 +1329,7 @@ declare void @__assert_fail() nounwind noreturn
      {{ux0,rx1},{ry1,uy0}},
      {{rx1,ux0},{uy0,ry1}},
      {{rx1,ux0},{ry1,uy0}}};
-  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf));
+  BOOST_CHECK(DPORDriver_test::check_all_traces(res,expected,conf,&opt_res));
 }
 
 BOOST_AUTO_TEST_CASE(Nondeterminism_detection){
@@ -1258,8 +1360,7 @@ BOOST_AUTO_TEST_CASE(Nondeterminism_detection){
   std::stringstream ss;
   ss << "inttoptr(i64 " << (uintptr_t)(&changing) << " to i8*)";
   std::string changingAddr = ss.str();
-  DPORDriver *driver =
-    DPORDriver::parseIR(StrModule::portasm(R"(
+  std::string module = StrModule::portasm(R"(
 @x = global i32 0, align 4
 
 define i8* @p1(i8* %arg){
@@ -1287,14 +1388,23 @@ nonzero:
 declare i32 @pthread_create(i64*, %attr_t*, i8*(i8*)*, i8*) nounwind
 declare void @__assert_fail()
 declare i8* @memcpy(i8*, i8*, i64)
-)"),conf);
+)");
 
+  DPORDriver *driver = DPORDriver::parseIR(module,conf);
   DPORDriver::Result res = driver->run();
+  delete driver;
 
   BOOST_CHECK(changing == 1);
   BOOST_CHECK(res.has_errors());
 
+  changing = 0;
+  conf.dpor_algorithm = Configuration::OPTIMAL;
+  driver = DPORDriver::parseIR(module,conf);
+  DPORDriver::Result opt_res = driver->run();
   delete driver;
+
+  BOOST_CHECK(changing == 1);
+  BOOST_CHECK(opt_res.has_errors());
 }
 
 BOOST_AUTO_TEST_CASE(Nondeterminism_without_branch){
@@ -1303,7 +1413,7 @@ BOOST_AUTO_TEST_CASE(Nondeterminism_without_branch){
    * Here, instead having a branch that changes direction, we have a
    * load that changes address
    */
-  Configuration conf = DPORDriver_test::get_sc_conf();
+  Configuration conf = DPORDriver_test::get_pso_conf();
   char changing = 0;
   std::stringstream ss;
   ss << "inttoptr(i64 " << (uintptr_t)(&changing) << " to i8*)";
@@ -1343,6 +1453,15 @@ declare i8* @memcpy(i8*, i8*, i64)
   BOOST_CHECK(changing == 1);
   BOOST_CHECK(res.has_errors());
   delete driver;
+
+  changing = 0;
+  conf.dpor_algorithm = Configuration::OPTIMAL;
+  driver = DPORDriver::parseIR(module,conf);
+  DPORDriver::Result opt_res = driver->run();
+  delete driver;
+
+  BOOST_CHECK(changing == 1);
+  BOOST_CHECK(opt_res.has_errors());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

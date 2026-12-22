@@ -354,3 +354,14 @@ void PSOInterpreter::visitInlineAsm(llvm::CallInst &CI, const std::string &asmst
     throw std::logic_error("Unsupported inline assembly: "+asmstr);
   }
 }
+
+void PSOInterpreter::abort() {
+  TB.cancel_replay();
+  for(unsigned i = 0; i < Threads.size(); ++i){
+    TB.mark_unavailable(i);
+    for (unsigned j = 0; j < pso_threads[i].aux_to_byte.size(); ++j) {
+      TB.mark_unavailable(i, j);
+    }
+  }
+  clearAllStacks();
+}

@@ -63,6 +63,7 @@ protected:
   virtual bool isFence(llvm::Instruction &I);
   virtual bool checkRefuse(llvm::Instruction &I);
   virtual void terminate(llvm::Type *RetTy, llvm::GenericValue Result);
+  virtual void abort();
 
   /* A PendingStoreByte represents one byte in a pending entry in a
    * store buffer.
