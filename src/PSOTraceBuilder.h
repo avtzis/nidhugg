@@ -251,9 +251,7 @@ protected:
     }
   };
   /* The threads in the current execution, in the order they were
-   * created. Threads on even indexes are real, threads on odd indexes
-   * i are the auxiliary threads corresponding to the real threads at
-   * index i-1.
+   * created.
    */
   std::vector<Thread> threads;
   /* A map from the process numbers used in communication with the
@@ -659,7 +657,7 @@ protected:
 
   /* Pretty-prints the iid of prefix[pos]. */
   std::string iid_string(std::size_t pos) const;
-  /* Pretty-prints the iid <branch.pid, index>. */
+  /* Pretty-prints the iid <branch.proc, branch.aux, index>. */
   std::string iid_string(const Branch &branch, int index) const;
   /* Pretty prints the wakeup tree subtree rooted at <branch,node>
    * into the buffer lines starting at line line.
@@ -719,7 +717,7 @@ protected:
    * mutex.
    */
   Event reconstruct_blocked_event(const Race &race) const;
-  /* Computes a mapping between IPid and current local clock value
+  /* Computes a mapping between proc/aux and current local clock value
    * (index) of that process after executing the prefix [0,event).
    */
   iid_map_t iid_map_at(int event) const;
