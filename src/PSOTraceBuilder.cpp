@@ -961,8 +961,9 @@ void PSOTraceBuilder::do_atomic_store(const SymData &sd){
       sb.pop_back();
       if(sb.empty()){
         threads[tipid].store_buffers.erase(b);
-        if (b == ml.addr) {
-          mark_unavailable_ipid(uipid);
+        auto aux_it = threads[tipid].byte_to_aux.find(b);
+        if (aux_it != threads[tipid].byte_to_aux.end()) {
+          mark_unavailable_ipid(threads[tipid].aux_to_ipid[aux_it->second]);
         }
       }
     }
