@@ -176,6 +176,10 @@ bool PSOInterpreter::isFence(llvm::Instruction &I){
 }
 
 void PSOInterpreter::terminate(llvm::Type *RetTy, llvm::GenericValue Result){
+  if (!TB.thread_exit()) {
+    abort();
+    return;
+  }
   if(CurrentThread != 0){
 #if LLVM_VERSION_MAJOR >= 18
     assert(RetTy == llvm::PointerType::get(RetTy->getContext(), 0));
