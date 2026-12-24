@@ -827,11 +827,6 @@ protected:
   /* Performs the second half of a sleep set step, removing sleepers that
    * were identified as waking after event e.
    *
-   * This overload is a workaround for having the obs_sleep sets work
-   * correctly under TSO without a full symbolic conflict detection
-   * implementation (as required for Optimal-DPOR), as obs_sleep now is
-   * used even for Source-DPOR.
-   *
    * As this overload is only used on events that have already been
    * executed, it will never block, and thus has no return value.
    */

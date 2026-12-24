@@ -2034,32 +2034,20 @@ void unordered_vector_delete(std::vector<T> &vec, std::size_t pos) {
 
 void
 PSOTraceBuilder::obs_sleep_wake(struct obs_sleep &sleep, const Event &e) const{
-  if (conf.dpor_algorithm == Configuration::SOURCE) {  //! LOTS OF CHANGES NEEDED. I WILL IMPLEMENT THIS LATER
-    if (e.wakeup.size()) {
-      for (unsigned i = 0; i < sleep.sleep.size();) {
-        if (e.wakeup.count(ipid(sleep.sleep[i].proc, sleep.sleep[i].aux))) {
-          unordered_vector_delete(sleep.sleep, i);
-        } else {
-          ++i;
-        }
-      }
-    }
-  } else {
-    sym_ty sym = e.sym;
-    IPid pid = e.iid.get_pid();
-    int proc = threads[pid].proc;
-    int aux = aux_of(pid);
-    if (conf.dpor_algorithm == Configuration::OBSERVERS) {
-      /* A tricky part to this is that we must clear observers from the events
-      * we use to wake */
-      clear_observed(sym);
-    }
-#ifndef NDEBUG
-    obs_wake_res res =
-#endif
-      obs_sleep_wake(sleep, proc, aux, sym);
-    assert(res != obs_wake_res::BLOCK);
+  sym_ty sym = e.sym;
+  IPid pid = e.iid.get_pid();
+  int proc = threads[pid].proc;
+  int aux = aux_of(pid);
+  if (conf.dpor_algorithm == Configuration::OBSERVERS) {
+    /* A tricky part to this is that we must clear observers from the events
+    * we use to wake */
+    clear_observed(sym);
   }
+#ifndef NDEBUG
+  obs_wake_res res =
+#endif
+    obs_sleep_wake(sleep, proc, aux, sym);
+  assert(res != obs_wake_res::BLOCK);
 }
 
 static bool symev_does_load(const SymEv &e) {
