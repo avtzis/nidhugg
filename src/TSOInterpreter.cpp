@@ -136,9 +136,12 @@ bool TSOInterpreter::isFence(llvm::Instruction &I){
 }
 
 void TSOInterpreter::terminate(llvm::Type *RetTy, llvm::GenericValue Result){
-  if (!TB.thread_exit()) {
-    abort();
-    return;
+  if (CurrentThread != 0 || AtExitHandlers.empty()) {
+    assert(tso_threads[CurrentThread].store_buffer.empty());
+    if (!TB.thread_exit()) {
+      abort();
+      return;
+    }
   }
   if(CurrentThread != 0){
 #if LLVM_VERSION_MAJOR >= 18
@@ -203,6 +206,16 @@ bool TSOInterpreter::checkRefuse(llvm::Instruction &I){
         break;
       }
     }
+  }
+  /* Refuse the final ret of a thread while its store buffer is non-empty,
+   * unless main still has atexit handlers left to run.
+   */
+  if (llvm::isa<llvm::ReturnInst>(I) && ECStack()->size() == 1 &&
+      (CurrentThread != 0 || AtExitHandlers.empty()) &&
+      !tso_threads[CurrentThread].store_buffer.empty()) {
+    tso_threads[CurrentThread].partial_buffer_flush = 0;
+    TB.refuse_schedule();
+    return true;
   }
   return Interpreter::checkRefuse(I);
 }

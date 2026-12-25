@@ -2502,9 +2502,11 @@ void Interpreter::callPthreadSelf(Function *F,
 
 void Interpreter::callPthreadExit(Function *F,
                                   const std::vector<GenericValue> &ArgVals){
-  if (!TB.fence()) {
-    abort();
-    return;
+  if (CurrentThread == 0 && !AtExitHandlers.empty()) {  // can main call pthread_exit()?
+    if (!TB.fence()) {
+      abort();
+      return;
+    }
   }
   while(ECStack()->size() > 1) ECStack()->pop_back();
 #if LLVM_VERSION_MAJOR >= 18
