@@ -1469,7 +1469,7 @@ BOOST_AUTO_TEST_CASE(Nondeterminism_without_branch){
    * Here, instead having a branch that changes direction, we have a
    * load that changes address
    */
-  Configuration conf = DPORDriver_test::get_sc_conf();
+  Configuration conf = DPORDriver_test::get_tso_conf();
   char changing = 0;
   std::stringstream ss;
   ss << "inttoptr(i64 " << (uintptr_t)(&changing) << " to i8*)";

@@ -497,36 +497,6 @@ static std::string events_to_string(const llvm::SmallVectorImpl<SymEv> &e) {
   return res;
 }
 
-static bool symev_is_fence(int pid, const SymEv &e) {
-  if (pid % 2 != 0) return false;
-  switch (e.kind) {
-  case SymEv::FENCE:
-  // case SymEv::THREAD_EXIT:
-  case SymEv::STORE:  // atomic store
-  case SymEv::UNOBS_STORE:  //atomic store
-  case SymEv::RMW:
-  case SymEv::XCHG_AWAIT:
-  case SymEv::CMPXHG:
-  case SymEv::M_INIT:
-  case SymEv::M_LOCK:
-  case SymEv::M_TRYLOCK:
-  case SymEv::M_TRYLOCK_FAIL:
-  case SymEv::M_UNLOCK:
-  case SymEv::M_DELETE:
-  case SymEv::C_INIT:
-  case SymEv::C_SIGNAL:
-  case SymEv::C_BRDCST:
-  case SymEv::C_WAIT:
-  case SymEv::C_AWAKE:
-  case SymEv::C_DELETE:
-  case SymEv::SPAWN:
-  case SymEv::JOIN:
-    return true;
-  default:
-    return false;
-  }
-}
-
 #ifndef NDEBUG
 void TSOTraceBuilder::check_symev_vclock_equiv() const {
   /* Check for SymEv<->VClock equivalence
@@ -568,10 +538,7 @@ void TSOTraceBuilder::check_symev_vclock_equiv() const {
       int jpid = prefix[j].iid.get_pid();
       bool iafterj = false;
       if (prefix[j].iid.get_pid() == pid
-          || do_events_conflict(pid, e_sym, jpid, symevs[j])
-          || std::any_of(e_sym.begin(), e_sym.end(),
-              [pid](const SymEv &ev) { return ev.kind == SymEv::THREAD_EXIT; })
-              && pid + 1 == jpid) {
+          || do_events_conflict(pid, e_sym, jpid, symevs[j])) {
         iafterj = true;
         if (!prev || !prefix[j].clock.leq(prev->clock)) {
           frontier.push_back(j);
@@ -1198,6 +1165,7 @@ bool TSOTraceBuilder::load_await(const SymAddrSize &ml, AwaitCond cond) {
     if(threads[ipid].store_buffer[i].ml.overlaps(ml)){
       assert(threads[ipid].store_buffer[i].ml == ml);
       rowe_seq = threads[ipid].store_buffer[i].seq;
+      break;
     }
   }
 
@@ -1548,13 +1516,10 @@ bool TSOTraceBuilder::fence(){
 }
 
 bool TSOTraceBuilder::thread_exit(){
-  curev().may_conflict = true;
   if (!record_symbolic(SymEv::ThreadExit())) return false;
   if(dryrun) return true;
-  IPid ipid = curev().iid.get_pid();
-  assert(ipid % 2 == 0);
-  add_happens_after_thread(prefix_idx, ipid+1);
-  return true;
+  curev().may_conflict = true;
+  return fence();
 }
 
 bool TSOTraceBuilder::join(int tgt_proc){
@@ -2698,6 +2663,36 @@ static bool symev_is_unobs_store(const SymEv &e) {
   return e.kind == SymEv::UNOBS_STORE;
 }
 
+static bool symev_is_fence(int pid, const SymEv &e) {
+  if (pid % 2 != 0) return false;
+  switch (e.kind) {
+  case SymEv::FENCE:
+  case SymEv::THREAD_EXIT:
+  case SymEv::STORE:  // atomic store
+  case SymEv::UNOBS_STORE:  //atomic store
+  case SymEv::RMW:
+  case SymEv::XCHG_AWAIT:
+  case SymEv::CMPXHG:
+  case SymEv::M_INIT:
+  case SymEv::M_LOCK:
+  case SymEv::M_TRYLOCK:
+  case SymEv::M_TRYLOCK_FAIL:
+  case SymEv::M_UNLOCK:
+  case SymEv::M_DELETE:
+  case SymEv::C_INIT:
+  case SymEv::C_SIGNAL:
+  case SymEv::C_BRDCST:
+  case SymEv::C_WAIT:
+  case SymEv::C_AWAKE:
+  case SymEv::C_DELETE:
+  case SymEv::SPAWN:
+  case SymEv::JOIN:
+    return true;
+  default:
+    return false;
+  }
+}
+
 bool TSOTraceBuilder::do_symevs_conflict
 (IPid fst_pid, const SymEv &fst,
  IPid snd_pid, const SymEv &snd, bool assertion) const {
@@ -2709,9 +2704,9 @@ bool TSOTraceBuilder::do_symevs_conflict
     return true;
   }
   if (fst.kind == SymEv::BUFFER_STORE || snd.kind == SymEv::BUFFER_STORE) return false;
-  if (fst.kind == SymEv::THREAD_EXIT || snd.kind == SymEv::THREAD_EXIT) return false;
   if (symev_is_fence(fst_pid, fst) && fst_pid + 1 == snd_pid
       || symev_is_fence(snd_pid, snd) && snd_pid + 1 == fst_pid) return true;
+  if (fst.kind == SymEv::THREAD_EXIT || snd.kind == SymEv::THREAD_EXIT) return false;
   if (fst.kind == SymEv::FULLMEM || snd.kind == SymEv::FULLMEM) return true;
   if (symev_is_load(fst) && symev_is_load(snd)) return false;
   if (symev_is_unobs_store(fst) && symev_is_unobs_store(snd)
@@ -2733,9 +2728,7 @@ bool TSOTraceBuilder::do_symevs_conflict
 
     assert(fst_pid + 1 == snd_pid || fst_pid == snd_pid + 1);
     return fst.addr() != snd.addr()
-        && !symev_is_rowe(fst) && !symev_is_rowe(snd)
-        && ((fst_pid % 2 == 0 && symev_is_load(fst) && symev_is_store(snd))
-            || (snd_pid % 2 == 0 && symev_is_load(snd) && symev_is_store(fst)));
+        && !symev_is_rowe(fst) && !symev_is_rowe(snd);
   }
   return false;
 }
