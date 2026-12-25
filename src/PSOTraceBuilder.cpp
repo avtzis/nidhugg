@@ -1173,10 +1173,6 @@ bool PSOTraceBuilder::xchg_await(const SymData &sd, AwaitCond cond) {
 }
 
 bool PSOTraceBuilder::xchg_await_fail(const SymData &sd, AwaitCond cond) {
-  if (conf.memory_model != Configuration::SC) {
-    invalid_input_error("Exchange-Await is only implemented for SC right now");
-    return false;
-  }
   assert(!dryrun);
 
   auto iid = curev().iid;
@@ -1284,6 +1280,10 @@ void PSOTraceBuilder::do_load(const SymAddrSize &ml){
     wakeup(Access::R,b);
   }
 
+  for (int pf : last_unshielded_partial_flushes(ipid, prefix_idx, ml)) {
+    add_happens_after(prefix_idx, pf);
+  }
+
   seen_accesses.insert(last_full_memory_conflict);
 
   see_events(seen_accesses);
@@ -1306,12 +1306,22 @@ bool PSOTraceBuilder::compare_exchange
 }
 
 bool PSOTraceBuilder::load_await(const SymAddrSize &ml, AwaitCond cond) {
-  curev().may_conflict = true;
-  if (conf.memory_model != Configuration::SC) {
-    invalid_input_error("Load-Await is only implemented for SC right now");
-    return false;
+  IPid ipid = dryrun ? prefix[prefix_idx+1].sleep[dry_sleepers-1] : curev().iid.get_pid();
+
+  int rowe_seq = -1;
+  auto sb_it = threads[ipid].store_buffers.find(ml.addr);
+  if (sb_it != threads[ipid].store_buffers.end()) {
+    std::vector<PendingStoreByte> &sb = sb_it->second;
+    assert(sb.size());
+    assert(sb.back().ml == ml);
+    rowe_seq = sb.back().seq;
   }
-  if (!record_symbolic(SymEv::LoadAwait(ml, cond))) return false;
+
+  if (rowe_seq >= 0) {
+    if (!record_symbolic(SymEv::RoweLoadAwait(ml, std::move(cond), rowe_seq))) return false;
+  } else {
+    if (!record_symbolic(SymEv::LoadAwait(ml, std::move(cond)))) return false;
+  }
 
   if (dryrun) {
     assert(prefix_idx+1 < int(prefix.len()));
@@ -1323,11 +1333,8 @@ bool PSOTraceBuilder::load_await(const SymAddrSize &ml, AwaitCond cond) {
     }
     return true;
   }
-  IPid ipid = curev().iid.get_pid();
-  assert(threads[ipid].all_buffers_empty());
 
-  VecSet<int> &happens_after_later = curev().happens_after_later;
-  VecSet<std::pair<int,int>> seen_pairs;
+  curev().may_conflict = true;
 
   /* Clear it from blocked_awaits, if it is present. */
   auto it = blocked_awaits.find(ml.addr);
@@ -1336,13 +1343,40 @@ bool PSOTraceBuilder::load_await(const SymAddrSize &ml, AwaitCond cond) {
     if (it->second.empty()) blocked_awaits.erase(it);
   }
 
+  if (rowe_seq >= 0) {
+    std::vector<PendingStoreByte> &sb = sb_it->second;
+    assert(sb.size());
+    assert(sb.back().ml == ml);
+    sb.back().last_rowe = prefix_idx;
+    return true;
+  }
+
+  VecSet<int> &happens_after_later = curev().happens_after_later;
+  VecSet<std::pair<int,int>> seen_pairs;
+
   for (SymAddr b : ml) {
+    assert(!has_pending_store(ipid, b));
     ByteInfo &bi = mem[b];
+    int lu = bi.last_update;
+    const SymAddrSize &lu_ml = bi.last_update_ml;
+    if(0 <= lu){
+      IPid lu_tipid = prefix[lu].iid.get_pid();
+      if(threads[lu_tipid].cpid.is_auxiliary()){
+        lu_tipid = threads[lu_tipid].parent;
+      }
+      if(lu_tipid == ipid && ml != lu_ml && lu != prefix_idx){
+        add_happens_after(prefix_idx, lu);
+      }
+    }
     observe_memory(b, bi, happens_after_later, seen_pairs, false);
 
     /* Register load in memory */
-    mem[b].last_read[threads[ipid].proc] = prefix_idx;
+    bi.last_read[threads[ipid].proc] = prefix_idx;
     wakeup(Access::R,b);
+  }
+
+  for (int pf : last_unshielded_partial_flushes(ipid, prefix_idx, ml)) {
+    add_happens_after(prefix_idx, pf);
   }
 
   see_event_pairs(seen_pairs);
@@ -1350,10 +1384,6 @@ bool PSOTraceBuilder::load_await(const SymAddrSize &ml, AwaitCond cond) {
 }
 
 bool PSOTraceBuilder::load_await_fail(const SymAddrSize &ml, AwaitCond cond) {
-  if (conf.memory_model != Configuration::SC) {
-    invalid_input_error("Load-Await is only implemented for SC right now");
-    return false;
-  }
   assert(!dryrun);
 
   auto iid = curev().iid;
@@ -1413,11 +1443,17 @@ bool PSOTraceBuilder::do_await(unsigned j, const IID<IPid> &iid, const SymEv &e,
                          && e.addr().overlaps(ml); })) {
       continue;
     }
+    IPid ie_pid = ie.iid.get_pid();
+    if (threads[ie_pid].cpid.is_auxiliary()
+        && threads[ie_pid].parent == iid.get_pid()
+        && shadows_all_of(ie.sym, ml)) {
+      break;
+    }
     can_stop = can_stop || shadows_all_of(ie.sym, ml);
     if (conf.commute_rmws) {
       // Optimisation idea: Don't include a set of k's that shadow i
       if (unordered_accesses.size() >= 20)
-        Debug::warn("TSOTracebuilder::do_await:exponential")
+        Debug::warn("PSOTracebuilder::do_await:exponential")
           << "WARNING: Scaling exponentially on a large number of independent writes\n";
       const auto &not_excluded = [this](const std::vector<unsigned> &exclude, unsigned e) {
         const auto &eclock = prefix[e].clock;
@@ -2557,7 +2593,12 @@ void PSOTraceBuilder::compute_vclocks() {
                     [](const SymEv &e) { return e.has_cond(); })) {
       const SymEv &aw = prefix[i].sym[0];
       assert(prefix[i].sym.size() == 1);
-      do_await(i, prefix[i].iid, aw, prefix[i].clock, races);
+      if (aw.kind != SymEv::ROWE_LOAD_AWAIT) {
+        /* Awaits satisfied by a ROWE do not conflict with earlier updates
+         * (ie. they cannot have a src-ct edge).
+         */
+        do_await(i, prefix[i].iid, aw, prefix[i].clock, races);
+      }
     }
 
     /* Now we want add the possibly reversible edges, but first we must
@@ -2859,6 +2900,10 @@ void PSOTraceBuilder::do_race_detect() {
       const SymEv &ev = pb.second.ev;
       assert(!try_find_process_event(pb.first, iid.get_index()).first);
       VClock<IPid> clock = reconstruct_blocked_clock(iid);
+      for (int pf : last_unshielded_partial_flushes(iid.get_pid(),
+                                                    prefix.len(), ev.addr())) {
+        clock += prefix[pf].clock;
+      }
       do_await(prefix.len(), iid, ev, clock, races);
       for (Race &r : races) {
         assert(r.first_event >= 0 && r.first_event < ssize_t(prefix.len()));
@@ -3599,4 +3644,52 @@ long double PSOTraceBuilder::estimate_trace_count(int idx) const{
   }
 
   return count;
+}
+
+std::vector<int>
+PSOTraceBuilder::last_unshielded_partial_flushes(IPid ipid, int before_idx,
+                                                 const SymAddrSize &ml) const {
+  assert(!threads[ipid].cpid.is_auxiliary());
+  assert(before_idx >= 0 && before_idx <= int(prefix.len()));
+  const Thread &thr = threads[ipid];
+
+  int shield_idx = -1;
+  auto exact_it = thr.byte_to_aux.find(ml.addr);
+  if (exact_it != thr.byte_to_aux.end()) {
+    IPid exact_aux = thr.aux_to_ipid[exact_it->second];
+    const auto &aux_evs = threads[exact_aux].event_indices;
+    for (int i = int(aux_evs.size()) - 1; i >= 0; --i) {
+      int lu = int(aux_evs[i]);
+      if (lu >= before_idx) continue;
+      bool is_exact = std::any_of(prefix[lu].sym.begin(), prefix[lu].sym.end(),
+                                  [&ml](const SymEv &se) {
+                                    return symev_is_store(se) && se.addr() == ml;
+                                  });
+      if (is_exact) {
+        shield_idx = lu;
+        break;
+      }
+    }
+  }
+
+  std::vector<int> res;
+  for (IPid aux_pid : thr.aux_to_ipid) {
+    const auto &aux_evs = threads[aux_pid].event_indices;
+    for (int i = int(aux_evs.size()) - 1; i >= 0; --i) {
+      int lu = int(aux_evs[i]);
+      if (lu >= before_idx) continue;
+      if (lu <= shield_idx) break;
+      bool is_partial = std::any_of(prefix[lu].sym.begin(), prefix[lu].sym.end(),
+                                    [&ml](const SymEv &se) {
+                                      return symev_is_store(se)
+                                          && se.addr().overlaps(ml)
+                                          && se.addr() != ml;
+                                    });
+      if (is_partial) {
+        res.push_back(lu);
+        break;
+      }
+    }
+  }
+  return res;
 }

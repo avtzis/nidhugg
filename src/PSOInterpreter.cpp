@@ -103,6 +103,7 @@ void PSOInterpreter::runAux(int proc, int aux){
   if (DryRun) return;
 
   std::memcpy(pso_threads[proc].aux_to_addr[aux],blk,ml.size);
+  CheckAwaitWakeup(llvm::GenericValue(), pso_threads[proc].aux_to_addr[aux], ml);
 
   /* Should we re-enable the thread after awaiting buffer flush? */
   switch(pso_threads[proc].awaiting_buffer_flush){
@@ -145,6 +146,7 @@ bool PSOInterpreter::isFence(llvm::Instruction &I){
   if(llvm::isa<llvm::CallInst>(I)){
     AnyCallInst CS(static_cast<llvm::CallInst*>(&I));
     llvm::Function *F = CS.getCalledFunction();
+    if(F && F->getName().str().rfind("__VERIFIER_load_await", 0) == 0) return false;
     if(F && F->isDeclaration() &&
        F->getIntrinsicID() == llvm::Intrinsic::not_intrinsic &&
        conf.extfun_no_fence.count(F->getName().str()) == 0){
@@ -239,6 +241,52 @@ bool PSOInterpreter::checkRefuse(llvm::Instruction &I){
       return true;
     }
   }
+  /* Refuse if I is a load await and the latest entry in the store buffer
+   * which overlaps with the memory location targeted by I does not
+   * target precisely the same bytes as I, or does not satisfy the condition.
+   */
+  {
+    llvm::GenericValue *ptr;
+    AwaitCond cond;
+    if(isLoadAwait(I, &ptr, &cond)){
+      Option<SymAddrSize> mr = TryGetSymAddrSize(ptr, I.getOperand(2)->getType());
+      if (!mr) {
+        Debug::warn("await-bad-addr")
+          << "Await will segfault";
+        /* Bad address, let execute and crash */
+        return false;
+      }
+      if(!pso_threads[CurrentThread].readable(*mr)){
+        /* Block until this store buffer entry has disappeared from
+         * the buffer.
+         */
+        pso_threads[CurrentThread].awaiting_buffer_flush = PSOThread::BFL_PARTIAL;
+        pso_threads[CurrentThread].buffer_flush_ml = *mr;
+        TB.refuse_schedule();
+        return true;
+      }
+      assert(!(DryRun && DryRunMem.size()));
+      if(pso_threads[CurrentThread].store_buffers.count(mr->addr)){
+        assert(pso_threads[CurrentThread].awaiting_buffer_flush != PSOThread::BFL_PARTIAL);
+        SymData sd(*mr, mr->size);
+        uint8_t *blk = (uint8_t*)sd.get_block();
+        for (SymAddr b : *mr) {
+          assert(pso_threads[CurrentThread].store_buffers[b].back().ml == *mr);
+          blk[unsigned(b - mr->addr)] = pso_threads[CurrentThread].store_buffers[b].back().val;
+        }
+        if (!cond.satisfied_by(sd)) {
+          if (!TB.load_await_fail(*mr, cond)) {
+            abort();
+            return true;
+          }
+          TB.refuse_schedule();
+          blocking_awaits[*mr].emplace(CurrentThread, std::move(cond));
+          return true;
+        }
+        return false;
+      }
+    }
+  }
   return Interpreter::checkRefuse(I);
 }
 
@@ -304,6 +352,7 @@ void PSOInterpreter::visitStoreInst(llvm::StoreInst &I){
       return;
     }
     StoreValueToMemory(Val, Ptr, I.getOperand(0)->getType());
+    CheckAwaitWakeup(llvm::GenericValue(), Ptr, mb->get_ref());
   }else{
     /* Store to buffer */
     const SymAddrSize &ml = mb->get_ref();
@@ -368,4 +417,90 @@ void PSOInterpreter::abort() {
     }
   }
   clearAllStacks();
+}
+
+void PSOInterpreter::callLoadAwait(llvm::Function *F,
+                                   const std::vector<llvm::GenericValue> &ArgVals) {
+  llvm::GenericValue *Ptr = (llvm::GenericValue*)GVTOP(ArgVals[0]);
+  uint64_t op_int = ArgVals[1].IntVal.getZExtValue();
+  AwaitCond::Op op(static_cast<AwaitCond::Op>(op_int));
+   /* Should be arg2 type, but if well-formed is same as return type */
+  llvm::Type *Ty = F->getReturnType();
+  SymData::block_type operand = SymData::alloc_block(getDataLayout().getTypeStoreSize(Ty));
+  StoreValueToMemory(ArgVals[2],
+                     static_cast<llvm::GenericValue*>((void*)operand.get()), Ty);
+
+  llvm::GenericValue Result;
+  Option<SymAddrSize> ml = GetSymAddrSize(Ptr, Ty);
+  if (!ml) return;
+
+  if (!TB.load_await(*ml, AwaitCond{op, std::move(operand)})) {
+    abort();
+    return;
+  }
+
+  /* Check store buffer for ROWE opportunity. */
+  if(pso_threads[CurrentThread].store_buffers.count(ml->addr)){
+    uint8_t *blk = new uint8_t[ml->size];
+    for(SymAddr b : *ml){
+      assert(pso_threads[CurrentThread].store_buffers[b].back().ml == *ml);
+      blk[b - ml->addr] = pso_threads[CurrentThread].store_buffers[b].back().val;
+    }
+    LoadValueFromMemory(Result,(llvm::GenericValue*)blk,Ty);
+    returnValueToCaller(F->getReturnType(), Result);
+    delete[] blk;
+    return;
+  }
+
+  /* Load from memory */
+  assert(!(DryRun && DryRunMem.size()));
+  LoadValueFromMemory(Result, Ptr, Ty);
+  returnValueToCaller(F->getReturnType(), Result);
+}
+
+void PSOInterpreter::callXchgAwait(llvm::Function *F, const std::vector<llvm::GenericValue> &ArgVals) {
+  assert(pso_threads[CurrentThread].all_buffers_empty());
+  Interpreter::callXchgAwait(F, ArgVals);
+}
+
+void PSOInterpreter::CheckAwaitWakeup(const llvm::GenericValue &Val, const void *ptr,
+                                      const SymAddrSize &sas) {
+  assert(!DryRun);
+
+  for (auto sas_awaits_iter = blocking_awaits.begin();
+       sas_awaits_iter != blocking_awaits.end();) {
+    const SymAddrSize &await_sas = sas_awaits_iter->first;
+    if (!await_sas.overlaps(sas)) {
+      ++sas_awaits_iter;
+      continue;
+    }
+    const void *await_ptr =
+      static_cast<const uint8_t *>(ptr) + (await_sas.addr - sas.addr);
+    auto &sas_awaits = sas_awaits_iter->second;
+
+    for (auto it = sas_awaits.begin(); it != sas_awaits.end();) {
+      int tid = it->first;
+
+      /* Check if this thread has pending stores to the await sas in its store buffers */
+      if (pso_threads[tid].store_buffers.count(await_sas.addr)) {
+        /* Ignore checking this blocked await since it can't read from memory */
+        assert(pso_threads[tid].awaiting_buffer_flush != PSOThread::BFL_PARTIAL);
+        assert(pso_threads[tid].store_buffers[await_sas.addr].back().ml == await_sas);
+        ++it;
+        continue;
+      }
+
+      if (it->second.satisfied_by(await_ptr, await_sas.size)) {
+        TB.mark_available(tid);
+        it = sas_awaits.erase(it);
+      } else {
+        ++it;
+      }
+    }
+    if (sas_awaits.empty()) {
+      sas_awaits_iter = blocking_awaits.erase(sas_awaits_iter);
+    } else {
+      ++sas_awaits_iter;
+    }
+  }
 }

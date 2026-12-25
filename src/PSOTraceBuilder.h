@@ -882,6 +882,13 @@ protected:
    */
   bool mutate_sleeper(int fst_proc, int fst_aux, const sym_ty &fst,
                       int snd_proc, int snd_aux, sym_ty &snd) const;
+  /* Find the latest unshielded update from each auxiliary thread of ipid
+   * before before_idx that partially overlaps ml (i.e., overlaps ml with a
+   * different SymAddrSize). A load of ml always happens after these updates,
+   * because it was blocked until they flushed.
+   */
+  std::vector<int> last_unshielded_partial_flushes(IPid ipid, int before_idx,
+                                                   const SymAddrSize &ml) const;
 };
 
 #endif
