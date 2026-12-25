@@ -570,7 +570,7 @@ void TSOTraceBuilder::check_symev_vclock_equiv() const {
       if (prefix[j].iid.get_pid() == pid
           || do_events_conflict(pid, e_sym, jpid, symevs[j])
           || std::any_of(e_sym.begin(), e_sym.end(),
-              [pid](const SymEv &ev) { return ev.kind == SymEv::THREAD_EXIT; })
+              [](const SymEv &ev) { return ev.kind == SymEv::THREAD_EXIT; })
               && pid + 1 == jpid) {
         iafterj = true;
         if (!prev || !prefix[j].clock.leq(prev->clock)) {
@@ -1198,6 +1198,7 @@ bool TSOTraceBuilder::load_await(const SymAddrSize &ml, AwaitCond cond) {
     if(threads[ipid].store_buffer[i].ml.overlaps(ml)){
       assert(threads[ipid].store_buffer[i].ml == ml);
       rowe_seq = threads[ipid].store_buffer[i].seq;
+      break;
     }
   }
 
@@ -2733,9 +2734,7 @@ bool TSOTraceBuilder::do_symevs_conflict
 
     assert(fst_pid + 1 == snd_pid || fst_pid == snd_pid + 1);
     return fst.addr() != snd.addr()
-        && !symev_is_rowe(fst) && !symev_is_rowe(snd)
-        && ((fst_pid % 2 == 0 && symev_is_load(fst) && symev_is_store(snd))
-            || (snd_pid % 2 == 0 && symev_is_load(snd) && symev_is_store(fst)));
+        && !symev_is_rowe(fst) && !symev_is_rowe(snd);
   }
   return false;
 }

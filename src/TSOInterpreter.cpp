@@ -221,7 +221,6 @@ bool TSOInterpreter::checkRefuse(llvm::Instruction &I){
         /* Bad address, let execute and crash */
         return false;
       }
-      const void *data_ptr = (const void*)ptr;
       for(int i = int(tso_threads[CurrentThread].store_buffer.size())-1; 0 <= i; --i){
         if(mr->overlaps(tso_threads[CurrentThread].store_buffer[i].second.get_ref())){
           if(*mr != tso_threads[CurrentThread].store_buffer[i].second.get_ref()){
