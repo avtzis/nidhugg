@@ -176,6 +176,13 @@ bool PSOInterpreter::isFence(llvm::Instruction &I){
 }
 
 void PSOInterpreter::terminate(llvm::Type *RetTy, llvm::GenericValue Result){
+  if (CurrentThread != 0 || AtExitHandlers.empty()) {
+    assert(pso_threads[CurrentThread].all_buffers_empty());
+    if (!TB.thread_exit()) {
+      abort();
+      return;
+    }
+  }
   if(CurrentThread != 0){
 #if LLVM_VERSION_MAJOR >= 18
     assert(RetTy == llvm::PointerType::get(RetTy->getContext(), 0));
@@ -234,6 +241,16 @@ bool PSOInterpreter::checkRefuse(llvm::Instruction &I){
       TB.refuse_schedule();
       return true;
     }
+  }
+  /* Refuse the final ret of a thread while its store buffers are non-empty,
+   * unless main still has atexit handlers left to run.
+   */
+  if (llvm::isa<llvm::ReturnInst>(I) && ECStack()->size() == 1 &&
+      (CurrentThread != 0 || AtExitHandlers.empty()) &&
+      !pso_threads[CurrentThread].all_buffers_empty()) {
+    pso_threads[CurrentThread].awaiting_buffer_flush = PSOThread::BFL_FULL;
+    TB.refuse_schedule();
+    return true;
   }
   return Interpreter::checkRefuse(I);
 }
