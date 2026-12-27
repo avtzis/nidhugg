@@ -2229,7 +2229,16 @@ void TSOTraceBuilder::see_event_pairs
 void TSOTraceBuilder::add_noblock_race(int event){
   assert(0 <= event);
   assert(event < prefix_idx);
-  assert(do_events_conflict(event, prefix_idx, true));
+#ifndef NDEBUG
+  {
+    /* If event is a ROWE load, its store might have been flushed since */
+    const IPid epid = prefix[event].iid.get_pid();
+    sym_ty esym = prefix[event].sym;
+    for (int i = event + 1; i < prefix_idx; ++i)
+      mutate_sleeper(prefix[i].iid.get_pid(), prefix[i].sym, epid, esym);
+    assert(do_events_conflict(epid, esym, curev().iid.get_pid(), curev().sym));
+  }
+#endif
 
   std::vector<Race> &races = curev().races;
   if (races.size()) {
@@ -2509,14 +2518,14 @@ bool TSOTraceBuilder::record_symbolic(SymEv event){
   return true;
 }
 
-bool TSOTraceBuilder::do_events_conflict(int i, int j, bool assertion) const{
-  return do_events_conflict(prefix[i], prefix[j], assertion);
+bool TSOTraceBuilder::do_events_conflict(int i, int j) const{
+  return do_events_conflict(prefix[i], prefix[j]);
 }
 
 bool TSOTraceBuilder::do_events_conflict
-(const Event &fst, const Event &snd, bool assertion) const{
+(const Event &fst, const Event &snd) const{
   return do_events_conflict(fst.iid.get_pid(), fst.sym,
-                            snd.iid.get_pid(), snd.sym, assertion);
+                            snd.iid.get_pid(), snd.sym);
 }
 
 static bool symev_has_pid(const SymEv &e) {
@@ -2564,7 +2573,7 @@ static bool symev_is_fence(int pid, const SymEv &e) {
 
 bool TSOTraceBuilder::do_symevs_conflict
 (IPid fst_pid, const SymEv &fst,
- IPid snd_pid, const SymEv &snd, bool assertion) const {
+ IPid snd_pid, const SymEv &snd) const {
   assert(fst_pid != snd_pid);
   if (fst.kind == SymEv::NONDET || snd.kind == SymEv::NONDET) return false;
   if ((fst.kind == SymEv::BUFFER_STORE && symev_is_store(snd) && fst_pid + 1 == snd_pid
@@ -2592,7 +2601,7 @@ bool TSOTraceBuilder::do_symevs_conflict
     if (!fst.addr().overlaps(snd.addr())) return false;
 
     if (fst_pid / 2 != snd_pid / 2) {
-      return (assertion || !symev_is_rowe(fst))
+      return !symev_is_rowe(fst)
         && !symev_is_rowe(snd);
     }
 
@@ -2605,12 +2614,12 @@ bool TSOTraceBuilder::do_symevs_conflict
 
 bool TSOTraceBuilder::do_events_conflict
 (IPid fst_pid, const sym_ty &fst,
- IPid snd_pid, const sym_ty &snd, bool assertion) const{
+ IPid snd_pid, const sym_ty &snd) const{
   if (fst_pid == snd_pid) return true;
   for (const SymEv &fe : fst) {
     if (symev_has_pid(fe) && fe.num() == (snd_pid / 2)) return true;
     for (const SymEv &se : snd) {
-      if (do_symevs_conflict(fst_pid, fe, snd_pid, se, assertion)) {
+      if (do_symevs_conflict(fst_pid, fe, snd_pid, se)) {
         return true;
       }
     }
