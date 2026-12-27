@@ -1507,7 +1507,7 @@ void TSOTraceBuilder::observe_memory(SymAddr ml, ByteInfo &m,
 
 bool TSOTraceBuilder::fence(){
   curev().may_conflict = true;
-  if (!sym_idx && !record_symbolic(SymEv::Fence())) return false;
+  if (!record_symbolic(SymEv::Fence())) return false;
   if(dryrun) return true;
   IPid ipid = curev().iid.get_pid();
   assert(ipid % 2 == 0);
@@ -2708,6 +2708,7 @@ bool TSOTraceBuilder::do_symevs_conflict
   if (symev_is_fence(fst_pid, fst) && fst_pid + 1 == snd_pid
       || symev_is_fence(snd_pid, snd) && snd_pid + 1 == fst_pid) return true;
   if (fst.kind == SymEv::THREAD_EXIT || snd.kind == SymEv::THREAD_EXIT) return false;
+  if (fst.kind == SymEv::FENCE || snd.kind == SymEv::FENCE) return false;
   if (fst.kind == SymEv::FULLMEM || snd.kind == SymEv::FULLMEM) return true;
   if (symev_is_load(fst) && symev_is_load(snd)) return false;
   if (symev_is_unobs_store(fst) && symev_is_unobs_store(snd)
