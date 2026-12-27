@@ -648,7 +648,7 @@ bool PSOTraceBuilder::fence(){
 bool PSOTraceBuilder::thread_exit(){
   // curnode().may_conflict = true;
   // if (!record_symbolic(SymEv::ThreadExit())) return false;
-  return true;
+  return fence();
 }
 
 bool PSOTraceBuilder::join(int tgt_proc){
