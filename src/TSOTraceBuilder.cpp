@@ -1157,7 +1157,6 @@ bool TSOTraceBuilder::compare_exchange
 }
 
 bool TSOTraceBuilder::load_await(const SymAddrSize &ml, AwaitCond cond) {
-  curev().may_conflict = true;
   IPid ipid = dryrun ? prefix[prefix_idx+1].sleep[dry_sleepers-1] : curev().iid.get_pid();
 
   int rowe_seq = -1;
@@ -1185,6 +1184,8 @@ bool TSOTraceBuilder::load_await(const SymAddrSize &ml, AwaitCond cond) {
     }
     return true;
   }
+
+  curev().may_conflict = true;
 
   /* Clear it from blocked_awaits, if it is present. */
   auto it = blocked_awaits.find(ml.addr);
@@ -1221,7 +1222,7 @@ bool TSOTraceBuilder::load_await(const SymAddrSize &ml, AwaitCond cond) {
     observe_memory(b, bi, happens_after_later, seen_pairs, false);
 
     /* Register load in memory */
-    mem[b].last_read[ipid/2] = prefix_idx;
+    bi.last_read[ipid/2] = prefix_idx;
     wakeup(Access::R,b);
   }
 
@@ -1302,7 +1303,7 @@ bool TSOTraceBuilder::do_await(unsigned j, const IID<IPid> &iid, const SymEv &e,
     if (conf.commute_rmws) {
       // Optimisation idea: Don't include a set of k's that shadow i
       if (unordered_accesses.size() >= 20)
-        Debug::warn("TSOTracebuilder::do_await:exponential")
+        Debug::warn("TSOTraceBuilder::do_await:exponential")
           << "WARNING: Scaling exponentially on a large number of independent writes\n";
       const auto &not_excluded = [this](const std::vector<unsigned> &exclude, unsigned e) {
         const auto &eclock = prefix[e].clock;
