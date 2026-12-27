@@ -2420,8 +2420,8 @@ void Interpreter::callPthreadCreate(Function *F,
   }
 
   // Memory fence
-  if (!TB.spawn()
-      || !TB.fence()) {
+  if (!TB.fence()
+      || !TB.spawn()) {
     abort();
     return;
   }
@@ -2468,8 +2468,8 @@ void Interpreter::callPthreadJoin(Function *F,
 
   assert(Threads[tid].ECStack.empty());
 
-  if (!TB.join(tid)
-      || !TB.fence()) {
+  if (!TB.fence()
+      || !TB.join(tid)) {
     abort();
     return;
   }
