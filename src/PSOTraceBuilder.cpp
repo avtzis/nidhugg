@@ -895,7 +895,7 @@ void PSOTraceBuilder::do_atomic_store(const SymData &sd){
   }
 
   VecSet<int> seen_accesses;
-  VecSet<std::pair<int,int>> seen_pairs;
+  VecSet<std::tuple<int,int,int>> seen_pairs;
 
   /* See previous updates reads to ml */
   for(SymAddr b : ml){
@@ -948,6 +948,10 @@ void PSOTraceBuilder::do_atomic_store(const SymData &sd){
     int last_rowe = is_update ? threads[tipid].store_buffers[ml.addr].front().last_rowe : -1;
     if(0 <= last_rowe){
       bi.last_read[threads[tipid].proc] = last_rowe;
+      if (conf.dpor_algorithm == Configuration::OBSERVERS) {
+        observe_memory(b, bi, seen_accesses, seen_pairs, true);
+        curev().rowe_observed = true;
+      }
     }
     wakeup(Access::W,b);
   }
@@ -1020,7 +1024,7 @@ bool PSOTraceBuilder::atomic_rmw(const SymData &sd, RmwAction action) {
   }
 
   VecSet<int> seen_accesses;
-  VecSet<std::pair<int, int>> seen_pairs;
+  VecSet<std::tuple<int,int,int>> seen_pairs;
 
   /* See previous updates & reads to ml */
   for(SymAddr b : ml){
@@ -1113,7 +1117,7 @@ bool PSOTraceBuilder::xchg_await(const SymData &sd, AwaitCond cond) {
 
   VecSet<int> seen_accesses;
   VecSet<int> &happens_after_later = curev().happens_after_later;
-  VecSet<std::pair<int,int>> seen_pairs;
+  VecSet<std::tuple<int,int,int>> seen_pairs;
 
   /* Clear it from blocked_awaits, if it is present. */
   auto it = blocked_awaits.find(ml.addr);
@@ -1258,7 +1262,7 @@ void PSOTraceBuilder::do_load(const SymAddrSize &ml){
   /* Load from memory */
 
   VecSet<int> seen_accesses;
-  VecSet<std::pair<int,int>> seen_pairs;
+  VecSet<std::tuple<int,int,int>> seen_pairs;
 
   /* See all updates to the read bytes. */
   for(SymAddr b : ml){
@@ -1352,7 +1356,7 @@ bool PSOTraceBuilder::load_await(const SymAddrSize &ml, AwaitCond cond) {
   }
 
   VecSet<int> &happens_after_later = curev().happens_after_later;
-  VecSet<std::pair<int,int>> seen_pairs;
+  VecSet<std::tuple<int,int,int>> seen_pairs;
 
   for (SymAddr b : ml) {
     assert(!has_pending_store(ipid, b));
@@ -1453,7 +1457,7 @@ bool PSOTraceBuilder::do_await(unsigned j, const IID<IPid> &iid, const SymEv &e,
     if (conf.commute_rmws) {
       // Optimisation idea: Don't include a set of k's that shadow i
       if (unordered_accesses.size() >= 20)
-        Debug::warn("PSOTracebuilder::do_await:exponential")
+        Debug::warn("PSOTraceBuilder::do_await:exponential")
           << "WARNING: Scaling exponentially on a large number of independent writes\n";
       const auto &not_excluded = [this](const std::vector<unsigned> &exclude, unsigned e) {
         const auto &eclock = prefix[e].clock;
@@ -1537,7 +1541,7 @@ bool PSOTraceBuilder::full_memory_conflict(){
 
   /* See all previous memory accesses */
   VecSet<int> seen_accesses;
-  VecSet<std::pair<int, int>> seen_pairs;
+  VecSet<std::tuple<int,int,int>> seen_pairs;
   for(auto it = mem.begin(); it != mem.end(); ++it){
     observe_memory(it->first, it->second, seen_accesses, seen_pairs, true);
     it->second.before_unordered = {prefix_idx}; // Not needed?
@@ -1565,11 +1569,14 @@ static bool observe_store(sym_ty &syms, const SymAddr &ml) {
   for (auto it = syms.end();;){
     assert(it != syms.begin());
     --it;
-    if((it->kind == SymEv::STORE || it->kind == SymEv::RMW
-        || it->kind == SymEv::CMPXHG || it->kind == SymEv::XCHG_AWAIT)
+    if((it->kind == SymEv::RMW || it->kind == SymEv::CMPXHG
+        || it->kind == SymEv::XCHG_AWAIT)
        && it->addr().includes(ml)) break;
+    if (it->kind == SymEv::STORE && it->addr().includes(ml)) {
+      return true;
+    }
     if (it->kind == SymEv::UNOBS_STORE && it->addr().includes(ml)) {
-      *it = SymEv::Store(it->data());
+      *it = SymEv::Store(it->data(), it->seq);
       return true;
     }
     assert(!symev_does_store(*it) || !it->addr().includes(ml));
@@ -1591,10 +1598,11 @@ static void add_to_seen
 
 void PSOTraceBuilder::observe_memory(SymAddr ml, ByteInfo &m,
                                      VecSet<int> &seen_accesses,
-                                     VecSet<std::pair<int,int>> &seen_pairs,
+                                     VecSet<std::tuple<int,int,int>> &seen_pairs,
                                      bool is_update){
   IPid ipid = curev().iid.get_pid();
-  IPid tipid = threads[ipid].cpid.is_auxiliary() ? threads[ipid].parent : ipid;
+  bool is_aux = threads[ipid].cpid.is_auxiliary();
+  IPid tipid = is_aux ? threads[ipid].parent : ipid;
   int lu = m.last_update;
   if(0 <= lu){
     IPid lu_tipid = prefix[lu].iid.get_pid();
@@ -1605,14 +1613,38 @@ void PSOTraceBuilder::observe_memory(SymAddr ml, ByteInfo &m,
       seen_accesses.insert(lu);
     }
     bool did_observe_store = false;
-    if (conf.dpor_algorithm == Configuration::OBSERVERS) {
+    if (conf.dpor_algorithm == Configuration::OBSERVERS
+        && !m.unordered_updates.empty()) {
       /* Update last_update to be an observed store */
       did_observe_store = observe_store(prefix[lu].sym, ml);
       if (did_observe_store) {
+        int last_rowe = -1;
+        if (is_update && is_aux && lu == prefix_idx) {
+          SymAddr b0 = threads[tipid].aux_to_byte[aux_of(ipid)];
+          auto sb_it = threads[tipid].store_buffers.find(b0);
+          if (sb_it != threads[tipid].store_buffers.end()
+              && !sb_it->second.empty()) {
+            last_rowe = sb_it->second.front().last_rowe;
+          }
+        }
         /* Add races */
-        for (const std::pair<IPid,unsigned> &u : m.unordered_updates) {
-          if (u.second != unsigned(lu)) {
-            seen_pairs.insert(std::pair<int,int>(u.second, lu));
+        if (last_rowe >= 0) {
+          assert(m.last_read[threads[tipid].proc] == last_rowe);
+          for (const std::pair<IPid,unsigned> &u : m.unordered_updates) {
+            if (u.second < unsigned(last_rowe)) {
+              /* (first < witness < second): witness observes second */
+              seen_pairs.insert(std::tuple<int,int,int>(u.second, lu, last_rowe));
+            } else if (u.second != unsigned(lu)) {
+              /* (witness < first < second): witness observes second */
+              seen_accesses.insert(u.second);
+            }
+          }
+        } else {
+          for (const std::pair<IPid,unsigned> &u : m.unordered_updates) {
+            if (u.second != unsigned(lu)) {
+              /* (first < second < witness): witness observes second */
+              seen_pairs.insert(std::tuple<int,int,int>(u.second, lu, prefix_idx));
+            }
           }
         }
         m.unordered_updates.clear();
@@ -2074,7 +2106,7 @@ PSOTraceBuilder::obs_sleep_wake(struct obs_sleep &sleep, const Event &e) const{
   IPid pid = e.iid.get_pid();
   int proc = threads[pid].proc;
   int aux = aux_of(pid);
-  if (conf.dpor_algorithm == Configuration::OBSERVERS) {
+  if (conf.dpor_algorithm == Configuration::OBSERVERS && !e.rowe_observed) {
     /* A tricky part to this is that we must clear observers from the events
     * we use to wake */
     clear_observed(sym);
@@ -2082,7 +2114,7 @@ PSOTraceBuilder::obs_sleep_wake(struct obs_sleep &sleep, const Event &e) const{
 #ifndef NDEBUG
   obs_wake_res res =
 #endif
-    obs_sleep_wake(sleep, proc, aux, sym);
+    obs_sleep_wake(sleep, proc, aux, sym, e.rowe_observed);
   assert(res != obs_wake_res::BLOCK);
 }
 
@@ -2099,8 +2131,8 @@ static bool symev_is_rowe(const SymEv &e) {
 }
 
 PSOTraceBuilder::obs_wake_res
-PSOTraceBuilder::obs_sleep_wake(struct obs_sleep &sleep,
-                                int proc, int aux, const sym_ty &sym) const {
+PSOTraceBuilder::obs_sleep_wake(struct obs_sleep &sleep, int proc, int aux,
+                                const sym_ty &sym, bool rowe_observed) const {
   if (conf.dpor_algorithm == Configuration::OBSERVERS) {
     for (const SymEv &e : sym) {
       /* Now check for readers */
@@ -2128,6 +2160,7 @@ PSOTraceBuilder::obs_sleep_wake(struct obs_sleep &sleep,
         }
         /* Now handle write-write races by moving the sleepers to sleep_if */
         for (auto it = sleep.sleep.begin(); it != sleep.sleep.end(); ++it) {
+          if (it->proc == proc && it->aux == aux) continue;
           if (std::any_of(it->sym.begin(), it->sym.end(),
                           [&esas](const SymEv &f) {
                             return symev_is_store(f) && f.addr() == esas;
@@ -2144,7 +2177,9 @@ PSOTraceBuilder::obs_sleep_wake(struct obs_sleep &sleep,
     auto &s = sleep.sleep[i];
     if (proc == s.proc && aux == s.aux) {
       if (s.not_if_read) {
-        sleep.must_read.push_back(*s.not_if_read);
+        if (!rowe_observed) {
+          sleep.must_read.push_back(*s.not_if_read);
+        }
         unordered_vector_delete(sleep.sleep, i);
       } else {
         return obs_wake_res::BLOCK;
@@ -2205,7 +2240,7 @@ sequence_clears_sleep(const std::vector<Branch> &seq,
   obs_wake_res state = obs_wake_res::CONTINUE;
   for (auto it = seq.cbegin(); state == obs_wake_res::CONTINUE
          && it != seq.cend(); ++it) {
-    state = obs_sleep_wake(isleep, it->proc, it->aux, it->sym);
+    state = obs_sleep_wake(isleep, it->proc, it->aux, it->sym, it->rowe_observed);
   }
   /* Redundant */
   return (state == obs_wake_res::CLEAR);
@@ -2377,10 +2412,6 @@ void PSOTraceBuilder::recompute_cmpxhg_success
 }
 
 void PSOTraceBuilder::recompute_observed(std::vector<Branch> &v) const {
-  for (Branch &b : v) {
-    clear_observed(b.sym);
-  }
-
   /* When !read_all, last_reads is the set of addresses that have been read
    * (or "are live", if comparing to a liveness analysis).
    * When read_all, last_reads is instead the set of addresses that have *not*
@@ -2404,11 +2435,15 @@ void PSOTraceBuilder::recompute_observed(std::vector<Branch> &v) const {
           last_reads.insert(VecSet<SymAddr>(e.addr().begin(), e.addr().end()));
         break;
       case SymEv::STORE:
-        assert(false); abort();
+        if (read_all)
+          last_reads.insert(VecSet<SymAddr>(e.addr().begin(), e.addr().end()));
+        else
+          last_reads.erase(VecSet<SymAddr>(e.addr().begin(), e.addr().end()));
+        break;
       case SymEv::UNOBS_STORE:
         if (read_all ^ last_reads.intersects
             (VecSet<SymAddr>(e.addr().begin(), e.addr().end()))){
-          e = SymEv::Store(e.data());
+          e = SymEv::Store(e.data(), e.seq);
         }
         if (read_all)
           last_reads.insert(VecSet<SymAddr>(e.addr().begin(), e.addr().end()));
@@ -2426,6 +2461,59 @@ void PSOTraceBuilder::recompute_observed(std::vector<Branch> &v) const {
   }
 }
 
+void PSOTraceBuilder::recompute_roweobs(std::vector<Branch> &v, int first) const {
+  struct pending_rowe {
+    int proc;
+    SymAddrSize addr;
+    int seq;
+  };
+  std::vector<pending_rowe> rowes;
+
+  auto step_rowe = [&](int proc, int aux, const SymEv &e) -> bool {
+    if (symev_is_rowe(e)) {
+      assert(aux < 0);
+      assert(e.seq >= 0);
+      rowes.push_back({proc, e.addr(), e.seq});
+      return false;
+    }
+    if (aux >= 0 && symev_is_store(e)) {
+      bool observed = false;
+      for (int i = 0; i < rowes.size();) {
+        if (rowes[i].proc == proc && rowes[i].addr.overlaps(e.addr())
+            && rowes[i].seq == e.seq) {
+          assert(rowes[i].addr == e.addr());
+          observed = true;
+          unordered_vector_delete(rowes, i);
+          continue;
+        }
+        ++i;
+      }
+      return observed;
+    }
+    return false;
+  };
+
+  for (int k = 0; k < first; ++k) {
+    IPid kpid = prefix[k].iid.get_pid();
+    int proc = threads[kpid].proc;
+    int aux = aux_of(kpid);
+    for (const SymEv &e : prefix[k].sym) {
+      step_rowe(proc, aux, e);
+    }
+  }
+
+  for (Branch &vb : v) {
+    for (SymEv &e : vb.sym) {
+      if (step_rowe(vb.proc, vb.aux, e)) {
+        if (e.kind == SymEv::UNOBS_STORE) {
+          e.set_observed(true);
+        }
+        vb.rowe_observed = true;
+      }
+    }
+  }
+}
+
 void PSOTraceBuilder::see_events(const VecSet<int> &seen_accesses){
   for(int i : seen_accesses){
     if(i < 0) continue;
@@ -2437,9 +2525,10 @@ void PSOTraceBuilder::see_events(const VecSet<int> &seen_accesses){
 }
 
 void PSOTraceBuilder::see_event_pairs
-(const VecSet<std::pair<int,int>> &seen_accesses){
-  for (std::pair<int,int> p : seen_accesses){
-    add_observed_race(p.first, p.second);
+(const VecSet<std::tuple<int,int,int>> &seen_accesses){
+  for (std::tuple<int,int,int> p : seen_accesses){
+    auto [first, second, third] = p;
+    add_observed_race(first, second, third);
   }
 }
 
@@ -2474,12 +2563,16 @@ void PSOTraceBuilder::add_lock_fail_race(int event){
   lock_fail_races.push_back(Race::LockFail(event,prefix_idx,curev().iid));
 }
 
-void PSOTraceBuilder::add_observed_race(int first, int second){
+void PSOTraceBuilder::add_observed_race(int first, int second, int witness){
   assert(0 <= first);
   assert(first < second);
-  assert(second < prefix_idx);
   assert(do_events_conflict(first, second));
-  assert(do_events_conflict(second, prefix_idx));
+  assert(second < witness
+    || threads[prefix[second].iid.get_pid()].cpid.is_auxiliary()
+       && threads[prefix[second].iid.get_pid()].parent == prefix[witness].iid.get_pid());
+  assert(do_events_conflict(second, witness)
+    || threads[prefix[second].iid.get_pid()].cpid.is_auxiliary()
+       && threads[prefix[second].iid.get_pid()].parent == prefix[witness].iid.get_pid());
 
   std::vector<Race> &races = prefix[second].races;
   if (races.size()) {
@@ -2487,11 +2580,11 @@ void PSOTraceBuilder::add_observed_race(int first, int second){
     if (prev.kind == Race::OBSERVED
         && prev.first_event == first
         && prev.second_event == second
-        && prev.witness_event == prefix_idx)
+        && prev.witness_event == witness)
       return;
   }
 
-  races.push_back(Race::Observed(first,second,prefix_idx));
+  races.push_back(Race::Observed(first,second,witness));
 }
 
 void PSOTraceBuilder::add_happens_after(unsigned second, unsigned first){
@@ -2850,25 +2943,35 @@ bool PSOTraceBuilder::do_events_conflict
   return false;
 }
 
-bool PSOTraceBuilder::is_observed_conflict
-(const Event &fst, const Event &snd, const Event &thd) const{
-  return is_observed_conflict(fst.iid.get_pid(), fst.sym,
-                              snd.iid.get_pid(), snd.sym,
-                              thd.iid.get_pid(), thd.sym);
+bool PSOTraceBuilder::is_observed_conflict(int i, int j, int k) const {
+  return is_observed_conflict(prefix[i], prefix[j], prefix[k], k < j);
 }
 
 bool PSOTraceBuilder::is_observed_conflict
-(IPid fst_pid, const sym_ty &fst,
- IPid snd_pid, const sym_ty &snd,
- IPid thd_pid, const sym_ty &thd) const{
-  if (fst_pid == snd_pid) return false;
+(const Event &fst, const Event &snd, const Event &thd, bool rowe_obs) const{
+  int
+    fst_pid = fst.iid.get_pid(),
+    snd_pid = snd.iid.get_pid(),
+    thd_pid = thd.iid.get_pid();
+  return is_observed_conflict(threads[fst_pid].proc, aux_of(fst_pid), fst.sym,
+                              threads[snd_pid].proc, aux_of(snd_pid), snd.sym,
+                              threads[thd_pid].proc, aux_of(thd_pid), thd.sym, rowe_obs);
+}
+
+bool PSOTraceBuilder::is_observed_conflict
+(int fst_proc, int fst_aux, const sym_ty &fst,
+ int snd_proc, int snd_aux, const sym_ty &snd,
+ int thd_proc, int thd_aux, const sym_ty &thd, bool rowe_obs) const{
+  if (fst_proc == snd_proc || thd_aux >= 0) return false;
   for (const SymEv &fe : fst) {
     if (fe.kind != SymEv::UNOBS_STORE) continue;
     for (const SymEv &se : snd) {
       if (se.kind != SymEv::STORE
           || !fe.addr().overlaps(se.addr())) continue;
       for (const SymEv &te : thd) {
-        if (is_observed_conflict(fst_pid, fe, snd_pid, se, thd_pid, te)) {
+        if (is_observed_conflict(fst_proc, fst_aux, fe,
+                                 snd_proc, snd_aux, se,
+                                 thd_proc, thd_aux, te, rowe_obs)) {
           return true;
         }
       }
@@ -2878,13 +2981,20 @@ bool PSOTraceBuilder::is_observed_conflict
 }
 
 bool PSOTraceBuilder::is_observed_conflict
-(IPid fst_pid, const SymEv &fst,
- IPid snd_pid, const SymEv &snd,
- IPid thd_pid, const SymEv &thd) const {
-  assert(fst_pid != snd_pid);
+(int fst_proc, int fst_aux, const SymEv &fst,
+ int snd_proc, int snd_aux, const SymEv &snd,
+ int thd_proc, int thd_aux, const SymEv &thd, bool rowe_obs) const {
+  assert(fst_proc != snd_proc);
   assert(fst.kind == SymEv::UNOBS_STORE);
   assert(snd.kind == SymEv::STORE);
+  assert(thd_aux == -1);
   assert(fst.addr().overlaps(snd.addr()));
+  if (rowe_obs) {
+    return symev_is_rowe(thd)
+           && snd_aux >= 0
+           && snd_proc == thd_proc
+           && thd.addr().overlaps(snd.addr());
+  }
   if (thd.kind == SymEv::FULLMEM) return true;
   return symev_does_load(thd) && thd.addr().overlaps(snd.addr());
 }
@@ -3239,7 +3349,18 @@ wakeup_sequence(const Race &race) const{
     } else if (prefix[k].clock.intersects_below(exclude_clock)) {
       record_excluded_upd(k);
       /* continue */
-    } else if (!first.clock.leq(prefix[k].clock)) {
+    } else if (race.kind == Race::OBSERVED &&
+               std::any_of(observers.begin(), observers.end(),
+                           [this, k](const Event *o) {
+                             return o->clock.leq(prefix[k].clock);
+                           })) {
+      record_excluded_upd(k);
+    } else if (race.kind == Race::OBSERVED && k != j &&
+               is_observed_conflict(i, j, k)) {
+      observers.push_back(&prefix[k]);
+      record_excluded_upd(k); // most likely not needed
+    } else if (!first.clock.leq(prefix[k].clock) &&
+               (race.kind != Race::OBSERVED || k != race.witness_event)) {
       auto symbranch = branch_with_symbolic_data(k);
       for (auto &ke : symbranch.sym) {
         if (ke.kind == SymEv::LOAD || ke.kind == SymEv::LOAD_AWAIT) {
@@ -3259,16 +3380,7 @@ wakeup_sequence(const Race &race) const{
       }
       v.emplace_back(symbranch);
     } else if (race.kind == Race::OBSERVED && k != j) {
-      if (!std::any_of(observers.begin(), observers.end(),
-                       [this,k](const Event* o){
-                         return o->clock.leq(prefix[k].clock); })){
-        if (is_observed_conflict(first, second, prefix[k])){
-          assert(!observers.empty() || k == race.witness_event);
-          observers.push_back(&prefix[k]);
-        } else if (race.kind == Race::OBSERVED) {
-          notobs.emplace_back(branch_with_symbolic_data(k));
-        }
-      }
+      notobs.emplace_back(branch_with_symbolic_data(k));
     } else if (first.clock.leq(prefix[k].clock)) {
       record_excluded_upd(k);
     }
@@ -3281,6 +3393,13 @@ wakeup_sequence(const Race &race) const{
     int k = race.witness_event;
     Branch first_br = branch_with_symbolic_data(i);
     Branch witness_br = branch_with_symbolic_data(k);
+    for (auto &se : witness_br.sym) {
+      if (se.kind == SymEv::ROWE_LOAD) {
+        se.kind = SymEv::LOAD;
+      } else if (se.kind == SymEv::ROWE_LOAD_AWAIT) {
+        se.kind = SymEv::LOAD_AWAIT;
+      }
+    }
     /* Only replay the racy event. */
     witness_br.size = 1;
 
@@ -3293,6 +3412,11 @@ wakeup_sequence(const Race &race) const{
 
   if (conf.dpor_algorithm == Configuration::OBSERVERS) {
     /* Recompute observed states on events in v */
+    for (Branch &b : v) {
+      clear_observed(b.sym);
+      b.rowe_observed = false;
+    }
+    recompute_roweobs(v, i);
     recompute_observed(v);
   }
 

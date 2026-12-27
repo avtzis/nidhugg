@@ -380,10 +380,11 @@ protected:
   class Branch{
   public:
     Branch (int proc, int aux, int alt = 0, sym_ty sym = {})
-      : sym(std::move(sym)), proc(proc), aux(aux), alt(alt), size(1) {}
+      : sym(std::move(sym)), proc(proc), aux(aux), alt(alt), size(1), rowe_observed(false) {}
 
     Branch (const Branch &base, sym_ty sym)
-      : sym(std::move(sym)), proc(base.proc), aux(base.aux), alt(base.alt), size(base.size) {}
+      : sym(std::move(sym)), proc(base.proc), aux(base.aux),
+        alt(base.alt), size(base.size), rowe_observed(false) {}
 
     /* Symbolic representation of the globally visible operation of this event.
      */
@@ -392,6 +393,7 @@ protected:
     int aux;
     int alt;
     int size;
+    bool rowe_observed;
 
     bool operator<(const Branch &b) const{
       return std::tie(proc, aux, alt) < std::tie(b.proc, b.aux, b.alt);
@@ -545,6 +547,7 @@ protected:
      * explored traces.
      */
     uint64_t sleep_branch_trace_count;
+    bool rowe_observed = false;
   };
 
   /* The fixed prefix of events in the current execution. This may be
@@ -640,7 +643,7 @@ protected:
    */
   void observe_memory(SymAddr ml, ByteInfo &m,
                       VecSet<int> &seen_accesses,
-                      VecSet<std::pair<int,int>> &seen_pairs,
+                      VecSet<std::tuple<int,int,int>> &seen_pairs,
                       bool is_update);
   /* Adds the races implied by an await at position pos in prefix to
    * races. pos may be prefix.len() (corresponding to a deadlocked
@@ -678,7 +681,7 @@ protected:
   /* Adds an observed race between first and second that is observed by
    * the current event.
    */
-  void add_observed_race(int first, int second);
+  void add_observed_race(int first, int second, int witness);
   /* Add a race between two successful mutex acquisitions (lock and the
    * current event). Unlock is the unlock event between them.
    */
@@ -695,20 +698,21 @@ protected:
                           int snd_proc, int snd_aux, const sym_ty &snd, bool assertion=false) const;
   bool do_symevs_conflict(int fst_proc, int fst_aux, const SymEv &fst,
                           int snd_proc, int snd_aux, const SymEv &snd, bool assertion=false) const;
+  bool is_observed_conflict(int i, int j, int k) const;
   /* Check if events fst and snd are in an observed race with thd as an
    * observer.
    */
   bool is_observed_conflict(const Event &fst, const Event &snd,
-                            const Event &thd) const;
+                            const Event &thd, bool rowe_obs) const;
   /* Check if two symbolic events are in an observed race with a third
    * as an observer.
    */
-  bool is_observed_conflict(IPid fst_pid, const sym_ty &fst,
-                            IPid snd_pid, const sym_ty &snd,
-                            IPid thd_pid, const sym_ty &thd) const;
-  bool is_observed_conflict(IPid fst_pid, const SymEv &fst,
-                            IPid snd_pid, const SymEv &snd,
-                            IPid thd_pid, const SymEv &thd) const;
+  bool is_observed_conflict(int fst_proc, int fst_aux, const sym_ty &fst,
+                            int snd_proc, int snd_aux, const sym_ty &snd,
+                            int thd_proc, int thd_aux, const sym_ty &thd, bool rowe_obs) const;
+  bool is_observed_conflict(int fst_proc, int fst_aux, const SymEv &fst,
+                            int snd_proc, int snd_aux, const SymEv &snd,
+                            int thd_proc, int thd_aux, const SymEv &thd, bool rowe_obs) const;
   /* Reconstruct the above-vector clock of a blocked event with IID
    * iid. */
   VClock<IPid> reconstruct_blocked_clock(IID<IPid> iid) const;
@@ -735,7 +739,7 @@ protected:
    *
    * All pairs in seen should be increasing indices into prefix.
    */
-  void see_event_pairs(const VecSet<std::pair<int,int>> &seen);
+  void see_event_pairs(const VecSet<std::tuple<int,int,int>> &seen);
   /* Adds a non-reversible happens-before edge between first and
    * second.
    */
@@ -775,6 +779,7 @@ protected:
     const;
   /* Recompute the observation states on the symbolic events in v. */
   void recompute_observed(std::vector<Branch> &v) const;
+  void recompute_roweobs(std::vector<Branch> &v, int i) const;
   /* Check whether an await would be satisfied if played at position i
    * in the current prefix.
    */
@@ -821,7 +826,7 @@ protected:
    * blocked.
    */
   obs_wake_res obs_sleep_wake(struct obs_sleep &osleep, int proc, int aux,
-                              const sym_ty &sym) const;
+                              const sym_ty &sym, bool rowe_observed = false) const;
   /* Performs the second half of a sleep set step, removing sleepers that
    * were identified as waking after event e.
    *
