@@ -1670,7 +1670,7 @@ void PSOTraceBuilder::observe_memory(SymAddr ml, ByteInfo &m,
 
 bool PSOTraceBuilder::fence(){
   curev().may_conflict = true;
-  if (!sym_idx && !record_symbolic(SymEv::Fence())) return false;
+  if (!record_symbolic(SymEv::Fence())) return false;
   if(dryrun) return true;
   IPid ipid = curev().iid.get_pid();
   assert(!threads[ipid].cpid.is_auxiliary());
@@ -1682,16 +1682,10 @@ bool PSOTraceBuilder::fence(){
 }
 
 bool PSOTraceBuilder::thread_exit(){
-  curev().may_conflict = true;
   if (!record_symbolic(SymEv::ThreadExit())) return false;
   if(dryrun) return true;
-  IPid ipid = curev().iid.get_pid();
-  assert(!threads[ipid].cpid.is_auxiliary());
-  // assert(threads[ipid].all_buffers_empty());
-  for (IPid p : threads[ipid].aux_to_ipid) {
-    add_happens_after_thread(prefix_idx, p);
-  }
-  return true;
+  curev().may_conflict = true;
+  return fence();
 }
 
 bool PSOTraceBuilder::join(int tgt_proc){
