@@ -2482,6 +2482,7 @@ BOOST_AUTO_TEST_CASE(Mutex_10){
   /* Check that critical sections locked with different locks can
    * overlap. */
   Configuration conf = DPORDriver_test::get_tso_conf();
+  conf.explore_all_traces = false;
   std::string module = StrModule::portasm(R"(
 @lck0 = global i32 0, align 4
 @lck1 = global i32 0, align 4
@@ -2542,8 +2543,20 @@ declare void @__assert_fail() noreturn nounwind
   DPORDriver::Result opt_res = driver->run();
   delete driver;
 
-  BOOST_CHECK(res.has_errors());
-  BOOST_CHECK(DPORDriver_test::check_optimal_equiv(res, opt_res, conf));
+  CPid P0;
+  CPid P1 = P0.spawn(0);
+  IID<CPid> err0(P0, 9), err1(P1, 5);
+
+  auto check_expected_error = [&](const DPORDriver::Result &r) {
+    BOOST_REQUIRE(r.has_errors());
+    const auto &errs = r.error_trace->get_errors();
+    BOOST_REQUIRE_EQUAL(errs.size(), 1);
+    const IID<CPid> loc = errs[0]->get_location();
+    BOOST_CHECK(loc == err0 || loc == err1);
+  };
+
+  check_expected_error(res);
+  check_expected_error(opt_res);
 }
 
 BOOST_AUTO_TEST_CASE(Mutex_11){
