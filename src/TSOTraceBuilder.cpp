@@ -387,6 +387,8 @@ bool TSOTraceBuilder::reset(){
   last_md = 0;
   reset_cond_branch_log();
   has_vclocks = false;
+  for (Error *e : errors) delete e;
+  errors.clear();
 
   return true;
 }
