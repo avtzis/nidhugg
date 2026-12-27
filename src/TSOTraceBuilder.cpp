@@ -3201,6 +3201,7 @@ void TSOTraceBuilder::wakeup(Access::Type type, SymAddr ml){
     }
   case Access::R:
     {
+      assert(pid % 2 == 0);
       IFDEBUG(ev.push_back(SymEv::Load(SymAddrSize(ml,1))));
       for(unsigned p = 0; p < threads.size(); ++p){
         if(threads[p].sleep_full_memory_conflict ||
@@ -3217,7 +3218,7 @@ void TSOTraceBuilder::wakeup(Access::Type type, SymAddr ml){
       IFDEBUG(ev.push_back(SymEv::Store({SymAddrSize(ml,1), 1}, -1)));
       for(unsigned p = 0; p < threads.size(); ++p){
         if(threads[p].sleep_full_memory_conflict ||
-           (int(p) + 1 != pid &&
+           (int(p) / 2 != pid / 2 &&
             (threads[p].sleep_accesses_w.count(ml) ||
              (threads[p].sleep_accesses_r.count(ml) &&
               !has_pending_store(p,ml))))){
