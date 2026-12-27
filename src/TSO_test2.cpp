@@ -1676,6 +1676,58 @@ declare i32 @pthread_join(i64, i8**) nounwind
   BOOST_CHECK(DPORDriver_test::check_optimal_equiv(res, opt_res, conf));
 }
 
+BOOST_AUTO_TEST_CASE(Atomic_9){
+  Configuration conf = DPORDriver_test::get_tso_conf();
+  std::string module = StrModule::portasm(R"(
+@x = global i32 0, align 4
+
+define void @__VERIFIER_atomic_foox(){
+  %y = alloca i32, align 4
+  %z = alloca i32, align 4
+  store i32 1, i32* %y, align 4
+  store i32 1, i32* %z, align 4
+  store i32 2, i32* @x, align 4
+  ret void
+}
+
+define i8* @p(i8* %arg){
+  %u = alloca i32, align 4
+  store i32 1, i32* %u, align 4
+  call void @__VERIFIER_atomic_foox()
+  store i32 1, i32* @x, align 4
+  ret i8* null
+}
+
+define i32 @main(){
+  call i32 @pthread_create(i64* null, %attr_t* null, i8*(i8*)* @p, i8* null)
+  call i32 @pthread_create(i64* null, %attr_t* null, i8*(i8*)* @p, i8* null)
+  call i32 @pthread_create(i64* null, %attr_t* null, i8*(i8*)* @p, i8* null)
+  ret i32 0
+}
+
+%attr_t = type{i64,[48 x i8]}
+declare i32 @pthread_create(i64*,%attr_t*,i8*(i8*)*,i8*) nounwind
+)");
+
+  DPORDriver *driver = DPORDriver::parseIR(module, conf);
+  DPORDriver::Result res = driver->run();
+  delete driver;
+
+  conf.dpor_algorithm = Configuration::OPTIMAL;
+  driver = DPORDriver::parseIR(module, conf);
+  DPORDriver::Result opt_res = driver->run();
+  delete driver;
+
+  BOOST_CHECK(!res.has_errors());
+  /* Number of traces:
+   * 6!/((2!)^3) = 90
+   *
+   * 3 threads, each executing two stores to x.
+   */
+  BOOST_CHECK(res.trace_count == 90);
+  BOOST_CHECK(DPORDriver_test::check_optimal_equiv(res, opt_res, conf));
+}
+
 
 BOOST_AUTO_TEST_SUITE_END()
 
