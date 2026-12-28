@@ -62,6 +62,7 @@ join1 Forbid : 12
 atexit_tso_opt Allow : 8
 pso_thread_exit Forbid : 4
 atomic_tso Allow : 2
+wut_rowe_shuffle Allow : 276
 
 # Unroller
 unroll_double_loop Forbid : 1
