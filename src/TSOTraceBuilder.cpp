@@ -1953,6 +1953,7 @@ bool TSOTraceBuilder::mutate_sleeper
           && fe.seq == se.seq) {
         assert(fe.addr() == se.addr());
         se.kind = SymEv::LOAD;
+        se.seq = -1;
         return true;
       }
     }
@@ -2853,8 +2854,18 @@ void TSOTraceBuilder::race_detect_optimal
           }
 
           /* We will recurse into this node. To do that we first need to
-           * drop all events in child_it.branch() from v.
+           * mutate any ROWE loads to memory loads, in case ve is an
+           * auxiliary update which will be moved at the top of v.
            */
+          if (vei->pid % 2 == 1) {
+            assert(std::any_of(vei->sym.begin(), vei->sym.end(),
+                               [](const SymEv &se) { return symev_is_store(se); }));
+            for (auto pei = v.begin(); pei != vei; ++pei) {
+              mutate_sleeper(vei->pid, vei->sym, pei->pid, pei->sym);
+            }
+          }
+
+          /* Then we need to drop all events in child_it.branch() from v. */
           if (ve.size < child_it.branch().size) {
             /* child_it.branch() contains more events than just ve.
              * We need to scan v to find all of them.
