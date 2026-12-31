@@ -806,12 +806,24 @@ protected:
    */
   long double estimate_trace_count(int idx) const;
   /* Mutate the kind of a symbolic event, from a ROWE type of load to
-   * a memory load, if fst is the event that flushes the pending
+   * a memory load, if the first event is the one that flushes the pending
    * store to memory. This is necessary in order to draw happens-before
    * edges between execution prefix and a sleep set or a wakeup
-   * sequence, without keeping store buffer states.
+   * sequence, without having to keep any event states.
    */
-  bool mutate_sleeper(IPid fst_pid, const sym_ty &fst,
+  bool mutate_load_after_flush(IPid flush_pid, const sym_ty &flush_sym,
+                               IPid load_pid, sym_ty &load_sym) const;
+  /* Mutate the kind of a symbolic event, from a memory type of load to
+   * a ROWE load, if the first event is the one that flushes the pending
+   * store to memory. This is useful in cases where the flush gets reorder
+   * after the load or the load is no longer visible to other memory accesses.
+   */
+  bool mutate_load_before_flush(IPid flush_pid, const sym_ty &flush_sym,
+                                IPid load_pid, sym_ty &load_sym) const;
+  /* A small wrapper that safely calls the above two functions in a mutually
+   * exclusive way. Not safe to call if traversing prefix, for example, though.
+   */
+  bool reorder_events(IPid fst_pid, sym_ty &fst,
                       IPid snd_pid, sym_ty &snd) const;
 };
 
